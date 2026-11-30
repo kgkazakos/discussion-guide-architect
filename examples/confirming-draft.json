@@ -1,0 +1,36 @@
+{
+  "goal": "Find out whether admins need help with single sign-on and templates",
+  "audience": "Workspace admins at mid-size companies",
+  "session_minutes": 45,
+  "assumptions": [
+    {"id": "A1", "statement": "Admins stall at single sign-on because configuring it needs approval from their IT team", "stakes": "high"},
+    {"id": "A2", "statement": "Admins delay inviting their team until the workspace has templates that match how the team works", "stakes": "high"},
+    {"id": "A3", "statement": "Admins who import a spreadsheet during setup finish setup in a single session", "stakes": "medium"}
+  ],
+  "guide": [
+    {
+      "id": "S1", "kind": "core", "title": "Single sign-on", "minutes": 20, "targets": ["A1"],
+      "disconfirming_signal": "Admins do not stall at single sign-on because configuring it needs approval from IT",
+      "questions": [
+        "Did single sign-on slow you down?",
+        "Don't you think single sign-on takes too long to configure?",
+        "Did you stall at single sign-on because configuring it needed approval from your IT team?"
+      ]
+    },
+    {"id": "W", "kind": "warmup", "title": "Warm-up", "minutes": 5, "questions": ["Tell me about your role."]},
+    {
+      "id": "S2", "kind": "core", "title": "Templates", "minutes": 15, "targets": ["A2", "A9"],
+      "disconfirming_signal": "",
+      "questions": [
+        "What did you try and what happened?",
+        {"text": "Walk me through how you set up your first project.",
+         "probes": ["Would you use a template gallery if we built one?"]}
+      ]
+    },
+    {"id": "S3", "kind": "core", "title": "Feature wishlist", "minutes": 15, "targets": [],
+     "questions": ["What features are missing?"]},
+    {"id": "X", "kind": "wrapup", "title": "Wrap-up", "minutes": 5, "questions": ["What have we not covered?"]},
+    {"id": "S2", "kind": "core", "title": "Pricing", "minutes": 10, "targets": ["A1"],
+     "disconfirming_signal": "[what would weaken A1]", "questions": []}
+  ]
+}

@@ -298,10 +298,10 @@ _HYPOTHETICAL = re.compile(
     re.IGNORECASE,
 )
 _CLOSED = re.compile(
-    r"^\s*(do|does|did|is|are|was|were|would|will|have|has|had|can|could|should)\s+"
-    r"(you|they|it|your|the|there|we|this|that|anyone)\b",
-    re.IGNORECASE,
-)
+    r"^\s*(do|does|did|is|are|was|were|would|will|have|has|had|can|could|should)\b", re.IGNORECASE)
+# "Can you walk me through..." is a polite open ask, not a yes or no question.
+_POLITE_OPEN = re.compile(
+    r"^\s*(can|could|would|will) you (please )?(walk|tell|describe|show|explain|talk)\b", re.IGNORECASE)
 _INTERROGATIVES = frozenset({"what", "how", "why", "when", "where", "which", "who"})
 _IMPERATIVE_ASKS = frozenset({"tell", "describe", "walk", "show", "explain", "talk"})
 _ASK_WORDS = _INTERROGATIVES | _IMPERATIVE_ASKS
@@ -371,7 +371,7 @@ def lint_section(section: Section, assumptions: dict[str, Assumption]) -> list[F
     for qi, q in enumerate(section.questions, start=1):
         loc = f"{section.id}.q{qi}"
         _lint_text(q.text, loc, out)
-        if section.kind == "core" and qi == 1 and _CLOSED.search(q.text):
+        if section.kind == "core" and qi == 1 and _CLOSED.search(q.text) and not _POLITE_OPEN.search(q.text):
             out.append(Finding("CLOSED_OPENER", "low",
                                f"\"{q.text}\" invites a yes or no to open the section. Open with a "
                                "walk-through or a 'tell me about'.", loc))

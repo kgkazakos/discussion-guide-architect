@@ -1,0 +1,9 @@
+{
+  "goal": "Learn about onboarding",
+  "audience": "New admins",
+  "assumptions": [
+    {"statement": "Users like the app"},
+    {"id": "A2", "statement": "Admins want simpler onboarding"},
+    {"id": "A2", "statement": "Admins who invite teammates in their first week keep using the workspace a month later", "stakes": "high"}
+  ]
+}

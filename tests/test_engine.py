@@ -365,3 +365,14 @@ def test_decision_validation():
         Decision("S1", "scaffold", "accept", edit={"title": "x"})
     with pytest.raises(ValueError):
         Decision("S1", "scaffold", "revise", edit={"trace": "x"})
+
+
+@pytest.mark.parametrize("q,fires", [
+    ("Did single sign-on slow you down?", True),
+    ("Is setup hard?", True),
+    ("Can you walk me through the last setup?", False),
+    ("Could you tell me about the last tool you set up?", False),
+    ("Tell me about the last tool you set up.", False),
+])
+def test_closed_opener_forms(q, fires):
+    assert ("CLOSED_OPENER" in rules(lint([q]))) is fires

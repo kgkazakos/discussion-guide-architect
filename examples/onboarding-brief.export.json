@@ -1,0 +1,735 @@
+{
+  "schema": "cpr.dga.export/1",
+  "exported_at": "2026-11-30T04:11:57+00:00",
+  "paradigm": "LLM (reasoning)",
+  "report": {
+    "tool": "discussion-guide-architect",
+    "version": "0.1.0",
+    "brief": {
+      "goal": "Understand why first-time workspace admins abandon setup before inviting their team",
+      "audience": "Admins at 20 to 200 person companies who started setup in the last 60 days, half of whom stopped before inviting anyone",
+      "method": "semi-structured interview",
+      "session_minutes": 60.0,
+      "assumptions": [
+        {
+          "id": "A1",
+          "statement": "Admins stall at single sign-on because configuring it needs approval from their IT team",
+          "stakes": "high",
+          "source": "Support ticket tags, Q3"
+        },
+        {
+          "id": "A2",
+          "statement": "Admins delay inviting their team until the workspace has templates that match how the team already works",
+          "stakes": "high",
+          "source": "Product team belief"
+        },
+        {
+          "id": "A3",
+          "statement": "Admins who import data from a spreadsheet during setup finish setup in a single session",
+          "stakes": "medium",
+          "source": "Funnel analysis"
+        },
+        {
+          "id": "A4",
+          "statement": "The setup checklist is read as optional, so admins skip the permissions step",
+          "stakes": "medium",
+          "source": "Session recordings"
+        },
+        {
+          "id": "A5",
+          "statement": "Admins evaluate two competing tools in parallel while setting up our workspace",
+          "stakes": "low",
+          "source": "Sales call notes"
+        }
+      ],
+      "prior_evidence": []
+    },
+    "readiness": [],
+    "synthetic_share": null,
+    "checks": [
+      {
+        "guide": {
+          "origin": "model",
+          "sections": [
+            {
+              "id": "W",
+              "title": "Role and context",
+              "kind": "warmup",
+              "minutes": 5.0,
+              "targets": [],
+              "disconfirming_signal": "",
+              "questions": [
+                {
+                  "text": "Tell me a bit about your role and what a typical week looks like for you.",
+                  "probes": [
+                    "How long have you been in this role?",
+                    "Who do you work most closely with day to day?"
+                  ]
+                },
+                {
+                  "text": "How did you end up being the person setting up this workspace?",
+                  "probes": [
+                    "Who else, if anyone, was involved in that decision?"
+                  ]
+                }
+              ],
+              "trace": {
+                "why": "Builds rapport and establishes the participant's authority and reporting lines without touching any assumption. Later sections need this context to interpret answers about approvals, invitations and tool choices, and the warm-up avoids priming any of those topics.",
+                "alternatives": []
+              },
+              "origin": "model"
+            },
+            {
+              "id": "S1",
+              "title": "Reconstructing the most recent setup session",
+              "kind": "core",
+              "minutes": 12.0,
+              "targets": [
+                "A1",
+                "A3"
+              ],
+              "disconfirming_signal": "For A1: the participant's account of where they last stopped centres on a step other than sign-in configuration, or they describe completing or skipping sign-in configuration without involving anyone in IT. For A3: the participant describes importing a spreadsheet during setup and then coming back over two or more separate sittings, or finishing in one sitting without importing anything.",
+              "questions": [
+                {
+                  "text": "Walk me through the last time you sat down to work on setting up the workspace, from when you opened it to when you closed it.",
+                  "probes": [
+                    "What were you trying to get done that time?",
+                    "What were you doing right before you stopped?",
+                    "What happened next, after you closed it?"
+                  ]
+                },
+                {
+                  "text": "How did any existing information get into the workspace during setup?",
+                  "probes": [
+                    "Where did that information live before?",
+                    "What did that step involve on your end?"
+                  ]
+                },
+                {
+                  "text": "How many separate sittings has setup taken so far?",
+                  "probes": [
+                    "What prompted you to come back each time?",
+                    "What was left unfinished at the end of each one?"
+                  ]
+                }
+              ],
+              "trace": {
+                "why": "A chronological reconstruction lets the participant name where they stopped without being pointed at any step, so whether sign-in configuration comes up at all is itself evidence about A1. Asking about data entry and sittings as separate, neutral questions lets the session observe the A3 pattern (spreadsheet import followed by multiple sittings, or a single sitting without import) as a behavioural account rather than a self-assessment.",
+                "alternatives": [
+                  {
+                    "design": "Show the setup funnel steps and ask the participant to point to where they stopped.",
+                    "rejected_because": "Presenting the step list frames the answer around our product's model and makes the sign-in step salient. That would inflate apparent support for A1 and hide stalls that happened outside the listed steps."
+                  },
+                  {
+                    "design": "Ask directly whether importing data made setup faster.",
+                    "rejected_because": "It restates A3 and invites a causal opinion instead of an account of what happened. It also cannot reveal the case where an importer still needed several sittings."
+                  }
+                ]
+              },
+              "origin": "model"
+            },
+            {
+              "id": "S2",
+              "title": "Waiting on other people and sign-in configuration",
+              "kind": "core",
+              "minutes": 10.0,
+              "targets": [
+                "A1"
+              ],
+              "disconfirming_signal": "The participant describes configuring single sign-on themselves with no sign-off from anyone. Or the waits they recount during setup involved people other than IT, such as finance, legal or a manager. Or they describe getting IT sign-off quickly and still stopping afterwards for a different reason.",
+              "questions": [
+                {
+                  "text": "Tell me about a time during setup when you needed something from someone else before you could continue.",
+                  "probes": [
+                    "Who was that?",
+                    "How long did that take?",
+                    "What did you do in the meantime?"
+                  ]
+                },
+                {
+                  "text": "How were the sign-in settings for the workspace handled?",
+                  "probes": [
+                    "Who made the call on how people would sign in?",
+                    "What did you need to find out or get before doing that step?"
+                  ]
+                },
+                {
+                  "text": "The last time your company added a new tool that people log into, how did getting it connected to company logins work?",
+                  "probes": [
+                    "Who was involved?",
+                    "How long did that take from start to finish?"
+                  ]
+                }
+              ],
+              "trace": {
+                "why": "This section approaches A1 from the organisational angle, whereas S1 approaches it through the setup timeline. It starts from any dependency on others, so IT has to come up on its own and competing blockers have room to appear. It then asks who actually controlled sign-in decisions in this instance, and checks the company's past pattern with a previous tool. An admin who holds that authority themselves, or whose waits were on non-IT people, weakens A1.",
+                "alternatives": [
+                  {
+                    "design": "Ask the participant whether IT approval slowed down their SSO setup.",
+                    "rejected_because": "It restates A1 and is leading. Participants tend to agree with plausible explanations, so a 'yes' carries little weight and the question cannot surface other blockers."
+                  },
+                  {
+                    "design": "Rely only on support ticket tags and skip a dedicated section.",
+                    "rejected_because": "Tickets only capture admins who reached out about SSO. They are the source of A1, so they cannot disconfirm it, and they miss admins who stalled silently elsewhere."
+                  }
+                ]
+              },
+              "origin": "model"
+            },
+            {
+              "id": "S3",
+              "title": "Getting the team into the workspace",
+              "kind": "core",
+              "minutes": 10.0,
+              "targets": [
+                "A2"
+              ],
+              "disconfirming_signal": "The participant invited people while the workspace was still mostly empty or generic. Or they describe holding off for reasons unrelated to how work is structured, such as budget sign-off, a pending pilot decision, timing or their own uncertainty. Or they describe building their own structure from scratch without looking for templates.",
+              "questions": [
+                {
+                  "text": "Tell me where things stand right now with getting other people into the workspace.",
+                  "probes": [
+                    "How did it get to that point?",
+                    "Who, if anyone, has been added so far?"
+                  ]
+                },
+                {
+                  "text": "What was in the workspace at the point you invited people, or at the point you last stopped?",
+                  "probes": [
+                    "How did that content or structure get there?",
+                    "What was still missing, in your view?"
+                  ]
+                },
+                {
+                  "text": "What were you waiting for, if anything, before bringing people in?",
+                  "probes": [
+                    "When did that become a consideration?",
+                    "Who else had a say in the timing?"
+                  ]
+                }
+              ],
+              "trace": {
+                "why": "This section looks at A2 through the concrete state of the workspace at the moment of inviting or stopping. Templates are never named, so any mention of them comes from the participant. Admins who invited into a generic workspace, or who name non-template reasons for waiting, weaken A2. The opening question works for both sample halves, those who invited and those who did not.",
+                "alternatives": [
+                  {
+                    "design": "Show our template gallery and ask which templates the participant would have needed before inviting.",
+                    "rejected_because": "It is hypothetical and presupposes that templates gate invitations. Participants will readily pick templates, which would look like support for A2 without testing it."
+                  },
+                  {
+                    "design": "Ask only participants who did not invite why they held off.",
+                    "rejected_because": "It drops the comparison case. Admins who invited into a sparse workspace are the most direct counter-evidence to A2."
+                  }
+                ]
+              },
+              "origin": "model"
+            },
+            {
+              "id": "S4",
+              "title": "How past tool rollouts went",
+              "kind": "core",
+              "minutes": 8.0,
+              "targets": [
+                "A2"
+              ],
+              "disconfirming_signal": "In a previous rollout, the participant brought the team into a tool before it was shaped around their workflow and adjusted it together afterwards. Or they describe the team, not the admin, shaping the structure once inside.",
+              "questions": [
+                {
+                  "text": "Think about the last time you introduced a new work tool to your team. Walk me through how that went.",
+                  "probes": [
+                    "What did the tool look like when people first got access?",
+                    "Who set up how it was organised?"
+                  ]
+                },
+                {
+                  "text": "What happened in the first couple of weeks after people got access to that tool?",
+                  "probes": [
+                    "What changed in how it was set up during that time?",
+                    "Who made those changes?"
+                  ]
+                }
+              ],
+              "trace": {
+                "why": "This section approaches A2 from the participant's own habits, outside our product. S3 looks at this setup; S4 asks whether this person typically shapes a tool before inviting or invites first and shapes it collaboratively. An invite-first pattern in past rollouts weakens the belief that admins wait for workflow-matching structure, and it does so without our product's framing.",
+                "alternatives": [
+                  {
+                    "design": "Ask the participant how they generally prefer to roll out new tools.",
+                    "rejected_because": "Stated preferences are idealised and drift from actual behaviour. A specific past rollout yields evidence of what they actually did."
+                  },
+                  {
+                    "design": "Have the participant sort a list of setup tasks into 'before invite' and 'after invite'.",
+                    "rejected_because": "The task list frames the answer and turns it into a hypothetical ranking. It would not show what they did in a real rollout."
+                  }
+                ]
+              },
+              "origin": "model"
+            },
+            {
+              "id": "S5",
+              "title": "Deciding what to do next during setup",
+              "kind": "core",
+              "minutes": 7.0,
+              "targets": [
+                "A4"
+              ],
+              "disconfirming_signal": "The participant describes treating the checklist items as required and working through them, yet still not setting permissions for another reason, such as not understanding roles or waiting for team structure. Or they describe completing the permissions step. Or they describe not noticing the checklist at all.",
+              "questions": [
+                {
+                  "text": "Walk me through how you decided what to do next as you moved through setup.",
+                  "probes": [
+                    "What did you look at to figure that out?",
+                    "Can you show me, or describe, what that looked like on screen?"
+                  ]
+                },
+                {
+                  "text": "What did you do when you reached the step about who can see and edit what?",
+                  "probes": [
+                    "What was going through your mind at that point?",
+                    "What did you need to know to complete it?"
+                  ]
+                }
+              ],
+              "trace": {
+                "why": "Session recordings show the permissions step being skipped, but they cannot show how the checklist was interpreted. Asking how the participant navigated setup reveals whether the checklist featured at all and how they read it, without saying 'optional'. Asking what happened at the permissions step separates 'read as optional' from other reasons for skipping. A skip with a different reason, or a completed step, weakens A4.",
+                "alternatives": [
+                  {
+                    "design": "Ask the participant whether they thought the checklist was optional.",
+                    "rejected_because": "It restates A4 and offers the answer. It also cannot capture admins who never noticed the checklist or who skipped permissions for unrelated reasons."
+                  },
+                  {
+                    "design": "Rewatch the participant's session recording with them and ask about each skipped step.",
+                    "rejected_because": "It is feasible only with consent and available recordings. It also anchors the participant on our observed behaviour, which can produce post-hoc rationalisations rather than a recalled account. It could be added as a follow-up study."
+                  }
+                ]
+              },
+              "origin": "model"
+            },
+            {
+              "id": "S6",
+              "title": "Other options in the same period",
+              "kind": "core",
+              "minutes": 5.0,
+              "targets": [
+                "A5"
+              ],
+              "disconfirming_signal": "The participant describes choosing our workspace before starting setup with no other trials running at the same time. Or they evaluated alternatives earlier or later, not in the same weeks. Or they are continuing on an existing tool rather than trialling a new one.",
+              "questions": [
+                {
+                  "text": "Tell me how you came to be setting up this particular workspace.",
+                  "probes": [
+                    "What were you using before, if anything?",
+                    "Who was involved in choosing it?"
+                  ]
+                },
+                {
+                  "text": "During the weeks you were setting this up, which other tools, if any, were you also trying out?",
+                  "probes": [
+                    "When did you start and stop with each one?",
+                    "How much time went into each?"
+                  ]
+                }
+              ],
+              "trace": {
+                "why": "A5 is low stakes, so this section is brief. It establishes the selection story first and then asks about the same calendar window, which separates genuinely parallel evaluation from earlier or later comparison. An account of sequential evaluation or no alternatives weakens A5. The 'if any' framing avoids presuming competitors.",
+                "alternatives": [
+                  {
+                    "design": "Ask the participant to name the competitors they compared us against.",
+                    "rejected_because": "It presupposes a comparison took place and does not establish timing, which is what distinguishes parallel evaluation."
+                  },
+                  {
+                    "design": "Ask about A5 in a post-session survey instead of in the interview.",
+                    "rejected_because": "A checkbox would not capture timing or effort split across tools, and it removes the chance to probe vague answers."
+                  }
+                ]
+              },
+              "origin": "model"
+            },
+            {
+              "id": "X",
+              "title": "Close",
+              "kind": "wrapup",
+              "minutes": 3.0,
+              "targets": [],
+              "disconfirming_signal": "",
+              "questions": [
+                {
+                  "text": "Is there anything about setting up the workspace that we haven't talked about and that you think matters?",
+                  "probes": []
+                },
+                {
+                  "text": "Is there anyone else involved in this setup you think we should speak to?",
+                  "probes": []
+                }
+              ],
+              "trace": {
+                "why": "Gives the participant room to raise blockers outside the assumption set, which could reveal reasons for abandonment that none of A1 to A5 cover. It also identifies other stakeholders, such as IT or managers, who could be interviewed later.",
+                "alternatives": []
+              },
+              "origin": "model"
+            }
+          ],
+          "model": "anthropic/claude-opus-5-5",
+          "dropped": []
+        },
+        "findings": [
+          {
+            "rule_id": "DOUBLE_BARRELLED",
+            "severity": "medium",
+            "message": "\"Tell me a bit about your role and what a typical week looks like for you.\" asks two things; split it so each answer is attributable.",
+            "location": "W.q1"
+          }
+        ],
+        "coverage": {
+          "A1": [
+            "S1",
+            "S2"
+          ],
+          "A2": [
+            "S3",
+            "S4"
+          ],
+          "A3": [
+            "S1"
+          ],
+          "A4": [
+            "S5"
+          ],
+          "A5": [
+            "S6"
+          ]
+        },
+        "total_minutes": 60.0,
+        "counts": {
+          "high": 0,
+          "medium": 1,
+          "low": 0
+        }
+      },
+      {
+        "guide": {
+          "origin": "scaffold",
+          "sections": [
+            {
+              "id": "warmup",
+              "title": "Warm-up",
+              "kind": "warmup",
+              "minutes": 6.0,
+              "targets": [],
+              "disconfirming_signal": "",
+              "questions": [
+                {
+                  "text": "To start, tell me a little about your role.",
+                  "probes": [
+                    "What does a typical week look like for you?"
+                  ]
+                }
+              ],
+              "trace": {
+                "why": "Builds rapport and context before any assumption is put at risk.",
+                "alternatives": []
+              },
+              "origin": "scaffold"
+            },
+            {
+              "id": "S1",
+              "title": "Put A1 at risk: the most recent instance",
+              "kind": "core",
+              "minutes": 7.0,
+              "targets": [
+                "A1"
+              ],
+              "disconfirming_signal": "Recent, specific accounts that cut against A1: [what a participant would say or do if this were wrong]",
+              "questions": [
+                {
+                  "text": "Walk me through the most recent time you [situation behind A1].",
+                  "probes": [
+                    "What happened next?",
+                    "Who else was involved?"
+                  ]
+                },
+                {
+                  "text": "What did you do instead, if anything?",
+                  "probes": [
+                    "Why that route?"
+                  ]
+                }
+              ],
+              "trace": {
+                "why": "Puts A1 (high stakes) at risk with a recent, specific instance; time is weighted by stakes.",
+                "alternatives": []
+              },
+              "origin": "scaffold"
+            },
+            {
+              "id": "S2",
+              "title": "Put A1 at risk: counter-cases and workarounds",
+              "kind": "core",
+              "minutes": 7.0,
+              "targets": [
+                "A1"
+              ],
+              "disconfirming_signal": "Recent, specific accounts that cut against A1: [what a participant would say or do if this were wrong]",
+              "questions": [
+                {
+                  "text": "Tell me about a time [situation behind A1] went differently from usual.",
+                  "probes": [
+                    "What was different that time?"
+                  ]
+                },
+                {
+                  "text": "What workarounds has your team used here?",
+                  "probes": []
+                }
+              ],
+              "trace": {
+                "why": "A1 is high stakes, so a second section looks for counter-cases and workarounds the first instance may not surface.",
+                "alternatives": []
+              },
+              "origin": "scaffold"
+            },
+            {
+              "id": "S3",
+              "title": "Put A2 at risk: the most recent instance",
+              "kind": "core",
+              "minutes": 6.0,
+              "targets": [
+                "A2"
+              ],
+              "disconfirming_signal": "Recent, specific accounts that cut against A2: [what a participant would say or do if this were wrong]",
+              "questions": [
+                {
+                  "text": "Walk me through the most recent time you [situation behind A2].",
+                  "probes": [
+                    "What happened next?",
+                    "Who else was involved?"
+                  ]
+                },
+                {
+                  "text": "What did you do instead, if anything?",
+                  "probes": [
+                    "Why that route?"
+                  ]
+                }
+              ],
+              "trace": {
+                "why": "Puts A2 (high stakes) at risk with a recent, specific instance; time is weighted by stakes.",
+                "alternatives": []
+              },
+              "origin": "scaffold"
+            },
+            {
+              "id": "S4",
+              "title": "Put A2 at risk: counter-cases and workarounds",
+              "kind": "core",
+              "minutes": 6.0,
+              "targets": [
+                "A2"
+              ],
+              "disconfirming_signal": "Recent, specific accounts that cut against A2: [what a participant would say or do if this were wrong]",
+              "questions": [
+                {
+                  "text": "Tell me about a time [situation behind A2] went differently from usual.",
+                  "probes": [
+                    "What was different that time?"
+                  ]
+                },
+                {
+                  "text": "What workarounds has your team used here?",
+                  "probes": []
+                }
+              ],
+              "trace": {
+                "why": "A2 is high stakes, so a second section looks for counter-cases and workarounds the first instance may not surface.",
+                "alternatives": []
+              },
+              "origin": "scaffold"
+            },
+            {
+              "id": "S5",
+              "title": "Put A3 at risk: the most recent instance",
+              "kind": "core",
+              "minutes": 9.0,
+              "targets": [
+                "A3"
+              ],
+              "disconfirming_signal": "Recent, specific accounts that cut against A3: [what a participant would say or do if this were wrong]",
+              "questions": [
+                {
+                  "text": "Walk me through the most recent time you [situation behind A3].",
+                  "probes": [
+                    "What happened next?",
+                    "Who else was involved?"
+                  ]
+                },
+                {
+                  "text": "What did you do instead, if anything?",
+                  "probes": [
+                    "Why that route?"
+                  ]
+                }
+              ],
+              "trace": {
+                "why": "Puts A3 (medium stakes) at risk with a recent, specific instance; time is weighted by stakes.",
+                "alternatives": []
+              },
+              "origin": "scaffold"
+            },
+            {
+              "id": "S6",
+              "title": "Put A4 at risk: the most recent instance",
+              "kind": "core",
+              "minutes": 9.0,
+              "targets": [
+                "A4"
+              ],
+              "disconfirming_signal": "Recent, specific accounts that cut against A4: [what a participant would say or do if this were wrong]",
+              "questions": [
+                {
+                  "text": "Walk me through the most recent time you [situation behind A4].",
+                  "probes": [
+                    "What happened next?",
+                    "Who else was involved?"
+                  ]
+                },
+                {
+                  "text": "What did you do instead, if anything?",
+                  "probes": [
+                    "Why that route?"
+                  ]
+                }
+              ],
+              "trace": {
+                "why": "Puts A4 (medium stakes) at risk with a recent, specific instance; time is weighted by stakes.",
+                "alternatives": []
+              },
+              "origin": "scaffold"
+            },
+            {
+              "id": "S7",
+              "title": "Put A5 at risk: the most recent instance",
+              "kind": "core",
+              "minutes": 4.0,
+              "targets": [
+                "A5"
+              ],
+              "disconfirming_signal": "Recent, specific accounts that cut against A5: [what a participant would say or do if this were wrong]",
+              "questions": [
+                {
+                  "text": "Walk me through the most recent time you [situation behind A5].",
+                  "probes": [
+                    "What happened next?",
+                    "Who else was involved?"
+                  ]
+                },
+                {
+                  "text": "What did you do instead, if anything?",
+                  "probes": [
+                    "Why that route?"
+                  ]
+                }
+              ],
+              "trace": {
+                "why": "Puts A5 (low stakes) at risk with a recent, specific instance; time is weighted by stakes.",
+                "alternatives": []
+              },
+              "origin": "scaffold"
+            },
+            {
+              "id": "wrapup",
+              "title": "Wrap-up",
+              "kind": "wrapup",
+              "minutes": 6.0,
+              "targets": [],
+              "disconfirming_signal": "",
+              "questions": [
+                {
+                  "text": "What have we not covered that you think matters?",
+                  "probes": []
+                }
+              ],
+              "trace": {
+                "why": "Leaves room for what the assumptions missed.",
+                "alternatives": []
+              },
+              "origin": "scaffold"
+            }
+          ],
+          "model": null,
+          "dropped": []
+        },
+        "findings": [
+          {
+            "rule_id": "PLACEHOLDER",
+            "severity": "low",
+            "message": "S1 still has [bracketed] scaffold text to fill in.",
+            "location": "S1"
+          },
+          {
+            "rule_id": "PLACEHOLDER",
+            "severity": "low",
+            "message": "S2 still has [bracketed] scaffold text to fill in.",
+            "location": "S2"
+          },
+          {
+            "rule_id": "PLACEHOLDER",
+            "severity": "low",
+            "message": "S3 still has [bracketed] scaffold text to fill in.",
+            "location": "S3"
+          },
+          {
+            "rule_id": "PLACEHOLDER",
+            "severity": "low",
+            "message": "S4 still has [bracketed] scaffold text to fill in.",
+            "location": "S4"
+          },
+          {
+            "rule_id": "PLACEHOLDER",
+            "severity": "low",
+            "message": "S5 still has [bracketed] scaffold text to fill in.",
+            "location": "S5"
+          },
+          {
+            "rule_id": "PLACEHOLDER",
+            "severity": "low",
+            "message": "S6 still has [bracketed] scaffold text to fill in.",
+            "location": "S6"
+          },
+          {
+            "rule_id": "PLACEHOLDER",
+            "severity": "low",
+            "message": "S7 still has [bracketed] scaffold text to fill in.",
+            "location": "S7"
+          }
+        ],
+        "coverage": {
+          "A1": [
+            "S1",
+            "S2"
+          ],
+          "A2": [
+            "S3",
+            "S4"
+          ],
+          "A3": [
+            "S5"
+          ],
+          "A4": [
+            "S6"
+          ],
+          "A5": [
+            "S7"
+          ]
+        },
+        "total_minutes": 60.0,
+        "counts": {
+          "high": 0,
+          "medium": 0,
+          "low": 7
+        }
+      }
+    ],
+    "model": "anthropic/claude-opus-5-5",
+    "model_note": null,
+    "decisions": [],
+    "final": null
+  }
+}

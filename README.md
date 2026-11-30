@@ -31,7 +31,7 @@ The rationale on each model section is the model's written justification, produc
 
 LLM (reasoning / test-time deliberation).
 
-Discussion guides usually fail by confirming: the sections walk participants through the team's existing beliefs and every answer reads as support. Designing a guide where each section exists because of what it could disconfirm is open-ended design reasoning: choosing which assumption a section puts at risk, what a participant would have to say or show for that assumption to weaken, and which alternative section designs were weaker and why. A reasoning model spending deliberate compute on that, and writing the deliberation down, is the right fit. The deterministic layer keeps it honest: it checks every section's justification against the assumptions the researcher supplied, lints every question, checks coverage and the time budget, and never decides whether an assumption is true.
+Discussion guides usually fail by confirming: the sections walk participants through the team's existing beliefs and every answer reads as support. Designing a guide where each section exists because of what it could disconfirm is open-ended design reasoning: choosing which assumption a section puts at risk, what a participant would have to say or show for that assumption to weaken, and which alternative section designs were weaker and why. A reasoning model spending deliberate compute on that, and writing a design rationale for each section, is the right fit. The deterministic layer keeps it honest: it checks every section's justification against the assumptions the researcher supplied, lints every question, checks coverage and the time budget, and never decides whether an assumption is true.
 
 Run `dga paradigm` to print this at the tool level.
 
@@ -147,6 +147,7 @@ See `examples/`:
 - `onboarding-brief.export.json` a real export of that brief from `anthropic/claude-opus-5-5`, to open without a key
 - `confirming-draft.json` a researcher draft that fires every guide and question rule
 - `thin-brief.json` vague, duplicate and missing-id assumptions with no session length
+- `topic-brief.json` a brief that lists topics instead of assumptions
 - `synthetic-evidence.json` prior evidence with nested synthetic ancestry above 30%
 
 ## Build

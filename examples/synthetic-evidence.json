@@ -1,0 +1,25 @@
+{
+  "goal": "Understand why first-time admins abandon setup",
+  "audience": "Admins who started setup in the last 60 days",
+  "session_minutes": 45,
+  "assumptions": [
+    {"id": "A1", "statement": "Admins stall at single sign-on because configuring it needs approval from their IT team", "stakes": "high", "source": "E1, E2"},
+    {"id": "A2", "statement": "Admins who import a spreadsheet during setup finish setup in a single session", "stakes": "medium", "source": "E3"}
+  ],
+  "prior_evidence": [
+    {
+      "id": "E1",
+      "text": "Persona interview: an IT-constrained admin describes waiting a week for SSO sign-off",
+      "_cpr_synthetic": {"tool": "synthetic-participants", "version": "0.3.0", "generated_at": "2026-10-02T09:00:00Z",
+                         "model": "anthropic/claude-sonnet-5-5", "ancestry": [], "human_grounding": "none"}
+    },
+    {
+      "id": "E2",
+      "text": "Summary of three persona sessions, edited by a researcher",
+      "_cpr_synthetic": {"tool": "synthesis-notes", "version": "0.1.0", "generated_at": "2026-10-05T14:00:00Z",
+                         "model": "anthropic/claude-sonnet-5-5", "human_grounding": "partial",
+                         "ancestry": [{"_cpr_synthetic": {"tool": "synthetic-participants", "ancestry": [], "human_grounding": "none"}}]}
+    },
+    {"id": "E3", "text": "Funnel analysis: admins who imported a spreadsheet had a higher same-day completion rate"}
+  ]
+}
