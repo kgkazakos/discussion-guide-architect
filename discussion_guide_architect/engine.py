@@ -597,7 +597,7 @@ def add_guide(report: Report, guide: Guide, first: bool = True) -> Report:
     return out
 
 
-def _apply_edit(section: Section, edit: dict[str, Any]) -> Section:
+def apply_edit(section: Section, edit: dict[str, Any]) -> Section:
     s = copy.deepcopy(section)
     if "title" in edit:
         s.title = _str(edit["title"]) or s.title
@@ -638,7 +638,7 @@ def decide(report: Report, decisions: Iterable[Decision | dict[str, Any]]) -> Re
         if d.action == "reject":
             continue
         src = next(s for s in out.check_for(d.origin).guide.sections if s.id == d.section_id)
-        kept.append(_apply_edit(src, d.edit) if d.action == "revise" else copy.deepcopy(src))
+        kept.append(apply_edit(src, d.edit) if d.action == "revise" else copy.deepcopy(src))
     counts: dict[str, int] = {}
     for s in kept:
         counts[s.id] = counts.get(s.id, 0) + 1
