@@ -27,7 +27,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-ui = ["streamlit>=1.36"]
+ui = ["streamlit>=1.40"]  # segmented_control, popover, keyed containers
 dev = ["pytest>=8.0"]
 
 [project.scripts]
