@@ -83,7 +83,9 @@ dga paradigm                                        # paradigm + rationale
 streamlit run discussion_guide_architect/app.py
 ```
 
-Frame A visual language: deep violet accent `#4f3d8f`, DM Sans and DM Mono, near-black sidebar with the model picker, warm-beige controls, cream main, card rows with severity chips. Each section renders as a card with its origin (model, yours, scaffold), its targets, its disconfirming signal and its questions with lint chips inline, the rationale in a "Model reasoning" expander, and an accept / revise / reject control. A coverage matrix sits above the cards. Downloads give the export with your decisions and the fieldwork Markdown. Paste a saved export to reopen a guide without calling the model again.
+Two modes, switched at the top. **Review** lists the sections in a narrow rail (title, minutes, origin, decision mark) with an Overview row first, and shows one section at a time: its targets, its disconfirming signal, its numbered questions and probes with each finding placed on the question it concerns, and the rationale in a "Model reasoning" expander. Accept, Revise (inline editing) and Reject record your decision and move to the next undecided section; progress reads "5 of 8 decided" and a filter shows undecided sections only. Overview holds the brief's readiness findings, the guide-level checks and the coverage matrix. **Fieldwork** shows only the sections you accepted or revised, as a document to take into a session, and downloads it as Markdown.
+
+Frame A visual language: deep violet accent `#4f3d8f` used sparingly (active section, primary button), DM Sans for guide text, DM Mono for ids and chips, cream background, few borders. The model picker, the input and the guide source (model, yours, scaffold) live in a Settings popover. Paste a saved export there to reopen a guide and your decisions without calling the model again; `?example=<file>` and `?mode=fieldwork` open the app directly on an example or mode.
 
 ## The verifier
 

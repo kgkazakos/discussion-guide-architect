@@ -95,6 +95,7 @@ table.cov th {{ font-family: 'DM Mono', monospace; font-weight: 400; color: #5a5
 table.cov td.hit {{ color: {ACCENT}; }}
 table.cov td.zero {{ color: #9b2c2c; font-weight: 600; }}
 /* rail: plain rows, the active one tinted with a violet edge */
+.st-key-rail [data-testid="stButton"], .st-key-rail .stButton {{ width: 100%; }}
 .st-key-rail button {{ width: 100%; justify-content: flex-start; text-align: left; border: none;
     border-left: 3px solid transparent; border-radius: 4px; background: transparent; box-shadow: none;
     padding: 0.45rem 0.7rem; min-height: 0; color: #3d3a34; }}
@@ -139,9 +140,8 @@ def designed(raw_json: str, model_id):
 qp = st.query_params
 if "mode" not in ss:
     ss["mode"] = "Fieldwork" if qp.get("mode", "").lower() == "fieldwork" else "Review"
-if "example" not in ss:
-    wanted = qp.get("example", DEFAULT_EXAMPLE)
-    ss["example"] = wanted if wanted in EXAMPLES else (DEFAULT_EXAMPLE if DEFAULT_EXAMPLE in EXAMPLES else EXAMPLES[0])
+_wanted = qp.get("example", DEFAULT_EXAMPLE)
+_first = _wanted if _wanted in EXAMPLES else (DEFAULT_EXAMPLE if DEFAULT_EXAMPLE in EXAMPLES else EXAMPLES[0])
 
 bar_brand, bar_mode, bar_progress, bar_settings = st.columns([2.4, 2.2, 1.6, 0.9], vertical_alignment="center")
 with bar_brand:
@@ -152,7 +152,8 @@ mode = ss.get("mode") or "Review"  # clicking the active segment clears it; stay
 settings = bar_settings.popover("Settings")
 with settings:
     st.markdown("**Input**")
-    st.selectbox("Example", EXAMPLES, key="example")
+    # The start comes from index, not a pre-set session value, so the dropdown shows what is loaded.
+    example = st.selectbox("Example", EXAMPLES, index=EXAMPLES.index(_first), key="example")
     pasted = st.text_area("Or paste a brief or a saved export (JSON)", key="paste", height=120,
                           placeholder='{"assumptions": [...]}')
     st.markdown("**Model**")
@@ -168,7 +169,7 @@ with settings:
     st.caption(f"Using `{resolve_model(model)}`. Precedence: picker, then CPR_LLM_MODEL, then {DEFAULT_MODEL}. "
                "A saved export never calls the model.")
 
-raw = pasted.strip() or (EXAMPLES_DIR / ss["example"]).read_text(encoding="utf-8")
+raw = pasted.strip() or (EXAMPLES_DIR / example).read_text(encoding="utf-8")
 try:
     doc = json.loads(raw)
     if not isinstance(doc, dict):
@@ -261,7 +262,8 @@ def on_mode(target: str) -> None:
 # ----------------------------------------------------------------------------- banners
 st.markdown("<div style='height: 0.6rem'></div>", unsafe_allow_html=True)
 if report.model_note:
-    st.info(f"{report.model_note.capitalize()}. Check the model id and its provider key in Settings.")
+    note = report.model_note[:1].upper() + report.model_note[1:]
+    st.info(f"{note}. Check the model id and its provider key in Settings.")
 if report.readiness and mode != "Fieldwork":
     n = len(report.readiness)
     st.warning(f"The brief has {n} readiness finding{'s' if n != 1 else ''}. See Overview at the top of the list.")
@@ -372,7 +374,7 @@ def render_section(s) -> None:
                      value=us.questions_to_text(shown), key=f"edit-q-{k}", height=200)
         if s.kind == "core":
             st.text_input("Disconfirms if", value=shown.disconfirming_signal, key=f"edit-sig-{k}")
-        c1, c2, _ = st.columns([1.3, 1, 4])
+        c1, c2, _ = st.columns([1.1, 0.8, 4.6], gap="small")
         c1.button("Save revision", type="primary", key=f"save-{k}", on_click=on_save,
                   args=(s, d.edit if d and d.action == "revise" else None))
         c2.button("Cancel", key=f"cancel-{k}", on_click=on_cancel)
@@ -382,7 +384,7 @@ def render_section(s) -> None:
                     f"{us.STATUS_WORD[d.action].capitalize()}</div>", unsafe_allow_html=True)
         c2.button("Change", key=f"reopen-{k}", on_click=on_reopen, args=(s,))
     else:
-        c1, c2, c3, c4, _ = st.columns([1, 1, 1, 1.5, 2.1])
+        c1, c2, c3, c4, _ = st.columns([0.75, 0.75, 0.75, 1.3, 3.6], gap="small")
         c1.button("Accept", type="primary", key=f"accept-{k}", on_click=on_decide, args=(s, "accept"))
         c2.button("Revise", key=f"revise-{k}", on_click=on_revise, args=(s,))
         c3.button("Reject", key=f"reject-{k}", on_click=on_decide, args=(s, "reject"))
