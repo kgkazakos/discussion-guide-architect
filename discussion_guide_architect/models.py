@@ -5,15 +5,21 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field
 from typing import Any, Optional
 
-TOOL_NAME = "cpr-tool"  # TEMPLATE: set to the tool slug
-EXPORT_SCHEMA = "cpr.tool.export/1"  # TEMPLATE: cpr.<abbrev>.export/1
+TOOL_NAME = "discussion-guide-architect"
+EXPORT_SCHEMA = "cpr.dga.export/1"
 
-AI_PARADIGM = "Rule-based"  # TEMPLATE: the roadmap's primary paradigm
+AI_PARADIGM = "LLM (reasoning)"
 AI_PARADIGM_RATIONALE = (
-    # TEMPLATE: one paragraph on why this paradigm fits this research task.
-    "This skeleton uses a deterministic rule-based core so that every finding is "
-    "reproducible and auditable without a model. Replace this paragraph with the "
-    "methodological case for the tool's own paradigm."
+    "Discussion guides usually fail by confirming: the sections walk participants through "
+    "the team's existing beliefs and every answer reads as support. Designing a guide where "
+    "each section exists because of what it could disconfirm is open-ended design reasoning: "
+    "choosing which assumption a section puts at risk, what a participant would have to say "
+    "or show for that assumption to weaken, and which alternative section designs were weaker "
+    "and why. A reasoning model spending deliberate compute on that, and writing the "
+    "deliberation down, is the right fit. The deterministic layer keeps it honest: it checks "
+    "every section's justification against the assumptions the researcher supplied, lints "
+    "every question, checks coverage and the time budget, and never decides whether an "
+    "assumption is true."
 )
 
 SEVERITIES = ("high", "medium", "low")

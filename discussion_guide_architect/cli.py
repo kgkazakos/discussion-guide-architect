@@ -25,7 +25,7 @@ def _run(path: str, no_llm: bool, model: str | None):
 @click.group()
 @click.version_option(__version__, prog_name=TOOL_NAME)
 def main() -> None:
-    """TEMPLATE: one-line description of the tool."""
+    """Design discussion guides where each section is justified by what it could disconfirm."""
 
 
 @main.command()

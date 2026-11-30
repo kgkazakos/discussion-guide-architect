@@ -1,5 +1,5 @@
-from cpr_tool import llm
-from cpr_tool.engine import analyze
+from discussion_guide_architect import llm
+from discussion_guide_architect.engine import analyze
 
 
 def test_default_model_used_when_none_given(monkeypatch):

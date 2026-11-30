@@ -1,5 +1,5 @@
-from cpr_tool.engine import analyze
-from cpr_tool.models import Finding
+from discussion_guide_architect.engine import analyze
+from discussion_guide_architect.models import Finding
 
 import pytest
 
