@@ -1,39 +1,45 @@
 # discussion-guide-architect
 
-TEMPLATE: one-line tagline. What the tool is, in one sentence.
+Designs discussion guides where every section is justified by what it could disconfirm.
 
-TEMPLATE: CPR Phase II, Frame X (Frame Name), tool N. One or two sentences on what it reads and what it surfaces for a researcher to weigh. What it never does (for example, it never issues a verdict). The human is the epistemic ground.
+CPR Phase II, Frame A (Test-Time Deliberation), tool 5. It reads a research brief and the assumptions the team holds, and a reasoning model designs a guide in which each section puts named assumptions at risk and says what a participant would say or do that weakens them. The engine verifies that guide against the brief. It never says whether an assumption is true, and nothing is final until the researcher accepts, revises or rejects each section. The human is the epistemic ground.
 
 ## What it does
 
-TEMPLATE: what the tool reads, then a numbered list of what it produces:
+discussion-guide-architect reads a brief (goal, audience, session length, the assumptions under test, optional prior evidence and an optional draft guide of your own) and produces:
 
-1. The deterministic output of the rule-based core. This runs with no model.
-2. What the AI layer adds, and that it is additive.
+1. A guide from a reasoning model. Each core section carries its targets (assumption ids), a disconfirming signal, open questions with probes, minutes, and a written design rationale: why the section can disconfirm its targets and which alternative designs were weaker and why.
+2. A verification of that guide by the engine: coverage of every assumption, unjustified or unanchored sections, signals that only negate the assumption, time budget, sequence, and a lint of every question and probe. The same rules check your own draft and the scaffold.
+3. A scaffold guide built with no model (one section per assumption, two for high-stakes ones, minutes weighted by stakes) and a readiness check on the brief itself.
+4. Your decisions. You accept, revise or reject each section, from any guide. The final guide is built only from accepted and revised sections, verified again, and rendered as fieldwork Markdown.
 
-TEMPLATE: one short paragraph on what the researcher should look at first, and why.
+Read the coverage first. A guide that cannot disconfirm an assumption will quietly confirm it.
 
-## TEMPLATE: signature concept
+## Disconfirmation as the unit of design
 
-TEMPLATE: the one idea or mode that makes this tool distinctive (for example
-"Verification-chain mode" or "How divergence is scored"). Use a short list or table where
-it helps. Delete this section if the tool has no such concept.
+Most guides are organised by topic. This one is organised by risk. A core section has to answer three questions, and the engine checks each answer:
+
+| A section must say | Field | Checked by |
+| --- | --- | --- |
+| which assumption it puts at risk | `targets` | `UNJUSTIFIED_SECTION`, `UNANCHORED_TARGET`, `UNCOVERED_ASSUMPTION`, `THIN_HIGH_STAKES` |
+| what would weaken it, observably | `disconfirming_signal` | `NO_DISCONFIRMING_SIGNAL`, `NEGATION_ONLY_SIGNAL` |
+| how to get there without asking for the answer | `questions` | `LEADING`, `DOUBLE_BARRELLED`, `CLOSED_OPENER`, `HYPOTHETICAL_FUTURE`, `HYPOTHESIS_LEAK` |
+
+The rationale on each model section is the model's written justification, produced as part of the guide. It is not a transcript of the model's internal reasoning, and it is not evidence. It is there so you can judge the design before you decide.
 
 ## AI paradigm
 
-TEMPLATE: paradigm name.
+LLM (reasoning / test-time deliberation).
 
-TEMPLATE: the rationale paragraph, identical to `AI_PARADIGM_RATIONALE`: why this paradigm
-fits this research task.
+Discussion guides usually fail by confirming: the sections walk participants through the team's existing beliefs and every answer reads as support. Designing a guide where each section exists because of what it could disconfirm is open-ended design reasoning: choosing which assumption a section puts at risk, what a participant would have to say or show for that assumption to weaken, and which alternative section designs were weaker and why. A reasoning model spending deliberate compute on that, and writing the deliberation down, is the right fit. The deterministic layer keeps it honest: it checks every section's justification against the assumptions the researcher supplied, lints every question, checks coverage and the time budget, and never decides whether an assumption is true.
 
 Run `dga paradigm` to print this at the tool level.
 
 ## No synthetic data, no Provenance Hash
 
-TEMPLATE: if the tool produces no synthetic data, keep this heading and say so: what it
-reads, what it emits, no `_cpr_synthetic` block by design, and why provenance theatre would
-be noise. If it does produce synthetic data, rename the heading to "Synthetic Provenance
-Hash" and describe the block it emits, its `human_grounding` value and the ancestry it reads.
+discussion-guide-architect produces no synthetic participant data. A guide is a research instrument, not data about people, so the tool emits no `_cpr_synthetic` block and no Synthetic Provenance Hash. Model-written sections are labelled `origin: model` with the model id in the export.
+
+It does read ancestry. `SYNTHETIC_SHARE` reads `_cpr_synthetic` recursively on `prior_evidence` items only, and fires when more than 30% of the prior evidence is synthetic: assumptions drawn from synthetic evidence may describe the generator, not people.
 
 ## Install
 
@@ -42,20 +48,34 @@ python -m pip install --upgrade pip setuptools wheel
 pip install -e ".[dev,ui]" --no-build-isolation
 ```
 
-TEMPLATE: one or two sentences on the AI layer: it uses `litellm` (a core dependency), set a
-backend with `CPR_LLM_MODEL` (default `gpt-4o-mini`) and the usual provider key, and with no
-backend the tool degrades gracefully to the deterministic core.
+The model layer uses `litellm`, a core dependency. The default is `anthropic/claude-opus-5-5`, because the reasoning is the product. If the model is unavailable or its reply is unusable, the report falls back to the `--no-llm` scaffold and verifier with a visible "model unavailable" note.
+
+### Choosing a model
+
+Precedence: `--model`, then `CPR_LLM_MODEL`, then the default. Any litellm id works.
+
+```bash
+dga run brief.json --model anthropic/claude-opus-5-5   # ANTHROPIC_API_KEY
+dga run brief.json --model openai/gpt-5.5              # OPENAI_API_KEY
+dga run brief.json --model gemini/gemini-3.5-flash     # GEMINI_API_KEY
+dga run brief.json --model ollama/llama3.1             # local Ollama, no key
+```
 
 ## CLI
 
 ```bash
-dga run examples/sample.json             # deterministic core + AI layer
-dga run examples/sample.json --no-llm    # deterministic core only
-dga export examples/sample.json -o out.json  # versioned JSON (cpr.dga.export/1)
-dga paradigm                             # paradigm + rationale
+dga run examples/onboarding-brief.json              # model guide, verified, plus scaffold
+dga run examples/onboarding-brief.json --no-llm     # scaffold and verifier only
+dga check examples/confirming-draft.json            # verify your own draft, no model
+dga scaffold examples/onboarding-brief.json -o draft.json   # editable scaffold, ready for check
+dga export examples/onboarding-brief.json -o guide.json     # versioned JSON (cpr.dga.export/1)
+dga decide guide.json                               # accept, revise or reject each section
+dga decide guide.json --decisions decisions.json    # same, from a file
+dga fieldwork guide.json -o discussion-guide.md     # accepted and revised sections only
+dga paradigm                                        # paradigm + rationale
 ```
 
-Every command that can call a model accepts `--no-llm` and `--model`.
+`run` and `export` accept `--no-llm` and `--model`. `decide` works on an export, so your decisions refer to the exact guide you saw; a decisions file is a list of `{section_id, origin, action, edit?, note?}`, where `origin` is `model`, `human` or `scaffold` and `edit` may change `title`, `questions`, `disconfirming_signal`, `minutes` or `targets`.
 
 ## Streamlit
 
@@ -63,39 +83,82 @@ Every command that can call a model accepts `--no-llm` and `--model`.
 streamlit run discussion_guide_architect/app.py
 ```
 
-TEMPLATE: Frame X visual language: accent name `#hex`, DM Sans and DM Mono, three-column
-layout, cream main, card rows with severity chips. One sentence on how the main output renders.
+Frame A visual language: deep violet accent `#4f3d8f`, DM Sans and DM Mono, near-black sidebar with the model picker, warm-beige controls, cream main, card rows with severity chips. Each section renders as a card with its origin (model, yours, scaffold), its targets, its disconfirming signal and its questions with lint chips inline, the rationale in a "Model reasoning" expander, and an accept / revise / reject control. A coverage matrix sits above the cards. Downloads give the export with your decisions and the fieldwork Markdown. Paste a saved export to reopen a guide without calling the model again.
 
-## TEMPLATE: the engine
+## The verifier
 
-TEMPLATE: heading named for the deterministic core (for example "The rule library").
-One paragraph on what the core is and is not, honestly, then its rules or algorithm as a
-list or table.
+The verifier is a rule set over the brief and the guide, honest about being one. It works on structure and wording heuristics, so it is fast and reproducible, and it is not an oracle: a clean guide is not a good guide, and a flagged question may be fine in context. It applies the same rules to the model's guide, your draft and the scaffold.
+
+Brief readiness:
+
+- `NO_ASSUMPTIONS` no assumptions to put at risk
+- `MISSING_ID`, `DUPLICATE_ID` ids on assumptions, evidence and sections
+- `MISSING_SESSION_LENGTH` no session length (the scaffold assumes 60 minutes)
+- `VAGUE_ASSUMPTION` too short, or a preference with nothing a session could observe
+- `SYNTHETIC_SHARE` more than 30% of prior evidence is synthetic
+
+Guide:
+
+- `UNJUSTIFIED_SECTION` a core section targets no assumption
+- `UNANCHORED_TARGET` a target that is not an assumption in the brief
+- `NO_DISCONFIRMING_SIGNAL` a core section does not say what would weaken its targets
+- `NEGATION_ONLY_SIGNAL` the signal is the assumption with "not" added
+- `EMPTY_SECTION` a section with no questions
+- `UNCOVERED_ASSUMPTION` no section targets an assumption
+- `THIN_HIGH_STAKES` a high-stakes assumption with only one section
+- `TIME_BUDGET` section minutes more than 10% off the session length
+- `SEQUENCE` warm-up not first, or wrap-up not last
+- `PLACEHOLDER` bracketed scaffold text still to fill in
+
+Questions and probes:
+
+- `LEADING` leading phrasing ("don't you think", "how frustrating")
+- `DOUBLE_BARRELLED` two asks joined by "and" or "or", where the second side opens its own question; "tell me about your tools and processes" does not fire
+- `CLOSED_OPENER` a core section opens with a yes or no question (first question only, probes exempt)
+- `HYPOTHETICAL_FUTURE` "would you use", "if we built", "how likely are you to"
+- `HYPOTHESIS_LEAK` the question restates the assumption it targets
+
+Coverage is a matrix of assumptions by sections, as counts. There is no overall score.
 
 ## Input format
 
-TEMPLATE: the input shape, which fields are required, and a short JSON example.
+A brief is a JSON or YAML object. `assumptions` is the field that matters; `stakes` is `high`, `medium` or `low` (default `medium`). `guide` is optional: your own draft, in the same shape the model returns.
 
 ```json
 {
-  "title": "Example"
+  "goal": "Understand why first-time admins abandon setup",
+  "audience": "Admins who started setup in the last 60 days",
+  "session_minutes": 60,
+  "assumptions": [
+    {"id": "A1", "statement": "Admins stall at single sign-on because configuring it needs IT approval", "stakes": "high"}
+  ],
+  "prior_evidence": [{"id": "E1", "text": "Support tickets tagged SSO, Q3"}],
+  "guide": [
+    {"id": "S1", "kind": "core", "title": "Last setup", "minutes": 20, "targets": ["A1"],
+     "disconfirming_signal": "Setup finished in one sitting with no IT ticket raised",
+     "questions": [{"text": "Walk me through the last time you set up a new tool.", "probes": ["What happened next?"]}]}
+  ]
 }
 ```
 
-See `examples/` for TEMPLATE: what each example demonstrates.
+See `examples/`:
+
+- `onboarding-brief.json` a clean brief with five assumptions of mixed stakes and no draft
+- `onboarding-brief.export.json` a real export of that brief from `anthropic/claude-opus-5-5`, to open without a key
+- `confirming-draft.json` a researcher draft that fires every guide and question rule
+- `thin-brief.json` vague, duplicate and missing-id assumptions with no session length
+- `synthetic-evidence.json` prior evidence with nested synthetic ancestry above 30%
 
 ## Build
 
-- Rule-based deterministic core, additive AI layer, graceful degradation.
+- Reasoning-model guide verified by a deterministic rule set; scaffold and verifier as the fallback.
 - `paradigm` command and `--no-llm` flag, per the Phase II conventions.
 - pytest suite, CI on Python 3.10, 3.11, 3.12.
-- Versioned export `cpr.dga.export/1`.
+- Versioned export `cpr.dga.export/1`, recording the model id and every researcher decision.
 
 ## IP
 
-TEMPLATE: one or two neutral sentences, for example "Clean. A pure critique tool: no
-synthetic data, no agents, no orchestration, no causal auto-linkage. Not on any constraint
-list." Never name employers, filings or private projects here.
+Clean. A single-model design tool for a research instrument: no synthetic participants, no simulated fieldwork, no agents. It designs and checks; the researcher decides.
 
 ## License
 
