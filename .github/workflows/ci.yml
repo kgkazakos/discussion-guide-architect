@@ -36,6 +36,8 @@ jobs:
         run: |
           dga --version
           dga paradigm
-          dga run examples/sample.json --no-llm
-          dga export examples/sample.json --no-llm -o /tmp/out.json
+          dga run examples/onboarding-brief.json --no-llm
+          dga scaffold examples/onboarding-brief.json -o /tmp/draft.json
+          dga check /tmp/draft.json
+          dga export examples/onboarding-brief.json --no-llm -o /tmp/out.json
           python -c "import json; d=json.load(open('/tmp/out.json')); assert d['schema']=='cpr.dga.export/1'"
