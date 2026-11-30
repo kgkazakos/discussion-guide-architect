@@ -49,7 +49,16 @@ def _call_model(prompt: str, model: str) -> str:
     with _silenced():
         resp = litellm.completion(model=model, messages=[{"role": "user", "content": prompt}],
                                   max_tokens=MAX_TOKENS)
-    return resp["choices"][0]["message"]["content"]
+    msg = resp["choices"][0]["message"]
+    content = msg.get("content") if hasattr(msg, "get") else getattr(msg, "content", None)
+    if not content:
+        refusal = msg.get("refusal") if hasattr(msg, "get") else getattr(msg, "refusal", None)
+        raise ModelRefused(str(refusal or "empty reply"))
+    return content
+
+
+class ModelRefused(RuntimeError):
+    """The provider returned no content (a refusal or an empty reply)."""
 
 
 _SCHEMA_HINT = """{"sections": [
@@ -59,8 +68,8 @@ _SCHEMA_HINT = """{"sections": [
   {"id": "S1", "kind": "core", "title": "...", "minutes": 15, "targets": ["A1"],
    "disconfirming_signal": "what a participant would say or do that weakens A1",
    "questions": [{"text": "...", "probes": ["...", "..."]}],
-   "trace": {"why": "why this section, and why it can disconfirm its targets",
-             "alternatives": [{"design": "a section design you considered", "rejected_because": "..."}]}},
+   "trace": {"why": "design rationale: why this section can disconfirm its targets",
+             "alternatives": [{"design": "an alternative section design", "rejected_because": "..."}]}},
   {"id": "X", "kind": "wrapup", "title": "...", "minutes": 5, "targets": [], "disconfirming_signal": "",
    "questions": [{"text": "...", "probes": []}], "trace": {"why": "...", "alternatives": []}}
 ]}"""
@@ -76,8 +85,8 @@ def build_prompt(report: Report) -> str:
         "You are helping a human researcher design a discussion guide. Design it so that every "
         "core section exists because of what it could disconfirm: it puts one or more of the "
         "assumptions below at risk, and it says what a participant would say or do that weakens "
-        "them. Deliberate over section designs before you commit, and write that deliberation "
-        "into each section's trace.\n",
+        "them. Each section carries a short written design rationale so the researcher can judge "
+        "it.\n",
         "Rules:",
         "- Every core section targets at least one assumption id from the list below, and only those ids.",
         "- Every assumption is targeted by at least one section; high-stakes assumptions by two, "
@@ -88,8 +97,9 @@ def build_prompt(report: Report) -> str:
         "phrasing, no hypothetical future ('would you use', 'if we built'), and never restate "
         "the assumption to the participant. Open each core section with an open question.",
         "- Warm-up first, wrap-up last. Minutes across all sections sum to the session length.",
-        "- 'trace.why' says why the section can disconfirm its targets. 'trace.alternatives' lists "
-        "one or two section designs you considered and why each was weaker.",
+        "- 'trace.why' is the section's design rationale: why it can disconfirm its targets. "
+        "'trace.alternatives' names one or two alternative section designs and why each would be "
+        "weaker at disconfirming them.",
         "- Never invent evidence, participants, quotes, statistics or citations.",
         "- Do not say whether any assumption is true, and do not score or rank the guide. The "
         "researcher decides.\n",
@@ -135,11 +145,15 @@ def enrich(report: Report, model: Optional[str] = None) -> Report:
     model = resolve_model(model)
     try:
         guide = parse_reply(_call_model(build_prompt(report), model), model)
-    except Exception:  # fall back to the --no-llm scaffold and verifier
-        guide = None
+    except ModelRefused as exc:
+        guide, reason = None, f"no content: {str(exc)[:160]}"
+    except Exception as exc:  # fall back to the --no-llm scaffold and verifier
+        guide, reason = None, type(exc).__name__
+    else:
+        reason = "" if guide else "unusable reply"
     if guide is None:
         out = copy.deepcopy(report)
-        out.model_note = f"model unavailable ({model}); showing the --no-llm scaffold and verifier"
+        out.model_note = f"model unavailable ({model}, {reason}); showing the --no-llm scaffold and verifier"
         return out
     out = add_guide(report, guide, first=True)
     out.model = model

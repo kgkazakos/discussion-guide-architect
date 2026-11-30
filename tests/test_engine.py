@@ -185,16 +185,39 @@ def test_leading_fires(q):
     assert "LEADING" in rules(lint([q]))
 
 
-def test_leading_quiet_on_neutral():
-    assert "LEADING" not in rules(lint(["Walk me through how setup went."]))
+@pytest.mark.parametrize("q", ["Walk me through how setup went.", "How much time went into each?"])
+def test_leading_quiet_on_neutral(q):
+    assert "LEADING" not in rules(lint([q]))
 
 
-def test_double_barrelled_needs_two_asks():
-    assert is_double_barrelled("What did you try and what happened?")
-    assert is_double_barrelled("How did you set it up, and who helped?")
-    assert is_double_barrelled("Did you pay for it or use the free tier?")
-    assert not is_double_barrelled("Tell me about your tools and processes.")
-    assert not is_double_barrelled("Walk me through the pros and cons.")
+def test_leading_how_much_love():
+    assert "LEADING" in rules(lint(["How much do you love the new setup?"]))
+
+
+@pytest.mark.parametrize("q", [
+    "What did you try and what happened?",
+    "How did you set it up, and who helped?",
+    "Did you pay for it, and did your team use it?",
+    "Tell me a bit about your role and what a typical week looks like for you.",
+    "What did you change, and tell me why.",
+    "Who set it up and they paid for it?",
+])
+def test_double_barrelled_fires_on_two_asks(q):
+    assert is_double_barrelled(q)
+
+
+@pytest.mark.parametrize("q", [
+    "Tell me about your tools and processes.",
+    "Walk me through the pros and cons.",
+    # from a real model run: compound verbs, embedded phrases, relative clauses, answer modes
+    "What did you need to find out or get before doing that step?",
+    "When did you start and stop with each one?",
+    "What did you do when you reached the step about who can see and edit what?",
+    "Is there anything about setting up the workspace that we haven't talked about and that you think matters?",
+    "Can you show me, or describe, what that looked like on screen?",
+])
+def test_double_barrelled_quiet_on_one_ask(q):
+    assert not is_double_barrelled(q)
 
 
 def test_double_barrelled_severity_medium():

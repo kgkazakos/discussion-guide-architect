@@ -286,7 +286,8 @@ def check_brief(brief: Brief) -> list[Finding]:
 _LEADING = re.compile(
     r"\b(don'?t|doesn'?t|didn'?t|wouldn'?t|isn'?t|aren'?t|wasn'?t)\s+(you|it|they|that)\b"
     r"|\bdo you agree\b|\bsurely\b|\bobviously\b|\bwouldn'?t it be\b"
-    r"|\bhow (much|great|easy|frustrating|annoying|hard|difficult|painful|confusing|helpful|useful)\b"
+    r"|\bhow (great|easy|frustrating|annoying|hard|difficult|painful|confusing|helpful|useful)\b"
+    r"|\bhow much (do|did) you (love|like|hate|enjoy|dislike)\b"
     r"|\bwhat do you (love|like|hate|dislike) (most )?about\b",
     re.IGNORECASE,
 )
@@ -301,8 +302,12 @@ _CLOSED = re.compile(
     r"(you|they|it|your|the|there|we|this|that|anyone)\b",
     re.IGNORECASE,
 )
-_ASK_WORDS = frozenset({"what", "how", "why", "when", "where", "which", "who", "tell", "describe",
-                        "walk", "show", "explain", "talk"})
+_INTERROGATIVES = frozenset({"what", "how", "why", "when", "where", "which", "who"})
+_IMPERATIVE_ASKS = frozenset({"tell", "describe", "walk", "show", "explain", "talk"})
+_ASK_WORDS = _INTERROGATIVES | _IMPERATIVE_ASKS
+_AUX = frozenset({"do", "did", "does", "is", "are", "was", "were", "would", "will", "have", "has",
+                  "had", "can", "could", "should"})
+_SUBJECTS = frozenset({"you", "they", "we", "he", "she", "your", "their"})
 _VERBS = frozenset("""
 do did does doing is are was were have has had can could would will should use used uses using
 feel felt think thought decide decided choose chose chosen try tried find found make made set
@@ -318,11 +323,33 @@ def _has_ask_or_verb(fragment: str) -> bool:
     return any(w in _ASK_WORDS or w in _VERBS for w in _words(fragment))
 
 
+def _opens_new_ask(right: str, conj: str) -> bool:
+    """The words after "and"/"or" start a second question of their own.
+
+    An interrogative ("and who helped"), an auxiliary and pronoun ("and did you"), a new
+    subject and verb ("and they paid"), or, after "and" only, an imperative ask ("and tell
+    me"). Compound verbs ("start and stop"), embedded phrases ("see and edit what"),
+    relative clauses ("and that you think") and "or describe" (an offer of another way to
+    answer) do not count.
+    """
+    w = _words(right)
+    if not w:
+        return False
+    if w[0] in _INTERROGATIVES:
+        return True
+    if w[0] in _AUX and len(w) > 1 and w[1] in _SUBJECTS | {"it", "there", "anyone"}:
+        return True
+    if w[0] in _SUBJECTS and len(w) > 1 and (w[1] in _VERBS or w[1] in _AUX):
+        return True
+    return conj == "and" and w[0] in _IMPERATIVE_ASKS
+
+
 def is_double_barrelled(text: str) -> bool:
-    """True only when both sides of an "and"/"or" carry their own verb or ask."""
+    """True only when both sides of an "and"/"or" carry their own verb or ask, and the right
+    side opens a new ask rather than continuing the first."""
     for m in _CONJ.finditer(text):
         left, right = text[: m.start()], text[m.end():]
-        if _has_ask_or_verb(left) and _has_ask_or_verb(right):
+        if _has_ask_or_verb(left) and _has_ask_or_verb(right) and _opens_new_ask(right, m.group(1).lower()):
             return True
     return False
 
