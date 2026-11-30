@@ -5,14 +5,8 @@ from pathlib import Path
 
 import pytest
 
-st = pytest.importorskip("streamlit")
 pytest.importorskip("streamlit.testing.v1")
 from streamlit.testing.v1 import AppTest  # noqa: E402
-
-# The app runs on streamlit>=1.40 (segmented_control, popover). AppTest only drives
-# segmented_control correctly from 1.55, so the harness checks need that.
-if tuple(int(x) for x in st.__version__.split(".")[:2]) < (1, 55):
-    pytest.skip("AppTest needs streamlit>=1.55 to drive segmented_control", allow_module_level=True)
 
 APP = str(Path(__file__).resolve().parent.parent / "discussion_guide_architect" / "app.py")
 EXPORT = Path(__file__).resolve().parent.parent / "examples" / "onboarding-brief.export.json"

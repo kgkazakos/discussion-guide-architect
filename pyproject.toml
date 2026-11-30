@@ -27,7 +27,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-ui = ["streamlit>=1.40"]  # segmented_control, popover, keyed containers
+ui = ["streamlit>=1.55"]  # the tested floor: the AppTest suite needs 1.55
 dev = ["pytest>=8.0"]
 
 [project.scripts]
