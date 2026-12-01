@@ -614,6 +614,43 @@ def apply_edit(section: Section, edit: dict[str, Any]) -> Section:
     return s
 
 
+def edit_between(current: Section, proposed: Section) -> dict[str, Any]:
+    """The edit that turns `current` into `proposed`: only the editable fields that differ."""
+    edit: dict[str, Any] = {}
+    if proposed.title != current.title:
+        edit["title"] = proposed.title
+    if proposed.disconfirming_signal != current.disconfirming_signal:
+        edit["disconfirming_signal"] = proposed.disconfirming_signal
+    if proposed.minutes != current.minutes:
+        edit["minutes"] = proposed.minutes
+    if proposed.targets != current.targets:
+        edit["targets"] = list(proposed.targets)
+    if [(q.text, q.probes) for q in proposed.questions] != [(q.text, q.probes) for q in current.questions]:
+        edit["questions"] = [{"text": q.text, "probes": list(q.probes)} for q in proposed.questions]
+    return edit
+
+
+def rule_span(rule_id: str, text: str) -> Optional[tuple[int, int]]:
+    """Where in `text` a phrase-level rule matched, for underlining it in place.
+
+    LEADING and HYPOTHETICAL_FUTURE return their matched phrase, DOUBLE_BARRELLED the
+    conjunction that joins the two asks. Other rules, or no match, return None (the whole
+    question is the span).
+    """
+    if rule_id == "LEADING":
+        m = _LEADING.search(text)
+    elif rule_id == "HYPOTHETICAL_FUTURE":
+        m = _HYPOTHETICAL.search(text)
+    elif rule_id == "DOUBLE_BARRELLED":
+        m = next((c for c in _CONJ.finditer(text)
+                  if _has_ask_or_verb(text[: c.start()]) and _has_ask_or_verb(text[c.end():])
+                  and _opens_new_ask(text[c.end():], c.group(1).lower())), None)
+        return (m.start(1), m.end(1)) if m else None
+    else:
+        return None
+    return (m.start(), m.end()) if m else None
+
+
 def decide(report: Report, decisions: Iterable[Decision | dict[str, Any]]) -> Report:
     """Record accept / revise / reject decisions and build the final guide from them.
 

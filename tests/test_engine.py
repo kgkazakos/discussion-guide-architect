@@ -2,6 +2,8 @@ import pytest
 
 from discussion_guide_architect.engine import (
     analyze,
+    edit_between,
+    rule_span,
     check_draft,
     check_guide,
     decide,
@@ -376,3 +378,26 @@ def test_decision_validation():
 ])
 def test_closed_opener_forms(q, fires):
     assert ("CLOSED_OPENER" in rules(lint([q]))) is fires
+
+
+def test_edit_between_only_changed_fields():
+    g = parse_guide(good_guide(), "human")
+    a = g.sections[1]
+    b = parse_guide([dict(good_guide()[1], minutes=12, questions=["Tell me about setup."])], "human").sections[0]
+    assert edit_between(a, a) == {}
+    assert edit_between(a, b) == {"minutes": 12, "questions": [{"text": "Tell me about setup.", "probes": []}]}
+
+
+@pytest.mark.parametrize("rule,text,phrase", [
+    ("LEADING", "So, don't you think setup is slow?", "don't you"),
+    ("HYPOTHETICAL_FUTURE", "And would you use a wizard?", "would you use"),
+    ("DOUBLE_BARRELLED", "What did you try and what happened?", "and"),
+])
+def test_rule_span_finds_the_phrase(rule, text, phrase):
+    s, e = rule_span(rule, text)
+    assert text[s:e].lower() == phrase
+
+
+def test_rule_span_none_for_whole_question_rules():
+    assert rule_span("HYPOTHESIS_LEAK", "anything") is None
+    assert rule_span("LEADING", "Walk me through setup.") is None

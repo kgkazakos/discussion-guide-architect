@@ -28,7 +28,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Iterator, Optional
 
-from .engine import EDITABLE_FIELDS, add_guide, parse_guide
+from .engine import EDITABLE_FIELDS, add_guide, edit_between, parse_guide
 from .models import Finding, Guide, GuideCheck, Report, Section
 
 DEFAULT_MODEL = "anthropic/claude-opus-5-5"  # reasoning is the product: default to the strongest reasoner
@@ -420,6 +420,7 @@ def propose_guide(report: Report, gc: GuideCheck, instruction: str, model: Optio
     by_id = {s.id: s for s in shown}
     g = parse_guide(data.get("sections") if isinstance(data.get("sections"), list) else [], gc.guide.origin)
     changed = [_conform(s, by_id[s.id]) for s in g.sections if s.id in by_id]
+    changed = [s for s in changed if edit_between(by_id[s.id], s)]  # drop sections sent back unchanged
     if not changed:
         raise ModelUnavailable("the model proposed no changes to existing sections")
     return changed, str(data.get("rationale") or "").strip()
