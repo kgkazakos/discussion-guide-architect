@@ -110,8 +110,8 @@ h2.title { font-weight: 500; font-size: 1.55rem; margin: 0 0 0.4rem 0; line-heig
 .pv-M { border-color: var(--muted); } .pv-S { border-color: var(--rule); } .pv-Y { border-color: var(--body); }
 .pv-R { border-color: var(--body); color: var(--body); } .pv-A { border-color: var(--accent); color: var(--accent-text); }
 .legend { font-size: 0.76rem; color: var(--muted); line-height: 1.7; margin-top: 0.6rem; }
-.legend .pv { display: inline-block; margin: 0 0.25rem 0 0.6rem; padding: 0.1rem 0 0.1rem 0.3rem; }
-.legend .pv:first-child { margin-left: 0; }
+.legend .item { display: block; white-space: nowrap; }
+.legend .pv { display: inline-block; margin: 0 0.4rem 0 0; padding: 0.1rem 0 0.1rem 0.3rem; }
 ol.qs { list-style: none; padding-left: 0; margin: 1.1rem 0 0.4rem 0; counter-reset: q; }
 ol.qs > li { margin-bottom: 1rem; line-height: 1.65; font-size: 1.01rem; color: var(--text); }
 .qnum { color: var(--muted); font-family: 'DM Mono', monospace; font-size: 0.82rem; margin-right: 0.5rem; }
@@ -233,7 +233,8 @@ def signal_html(section, found) -> str:
 
 
 def legend_html() -> str:
-    return "<div class='legend'>" + "".join(f"{pv_html(c)}{esc(w)}" for c, w in us.PROVENANCE_LEGEND.items()) + "</div>"
+    return "<div class='legend'>" + "".join(f"<span class='item'>{pv_html(c)}{esc(w)}</span>"
+                                            for c, w in us.PROVENANCE_LEGEND.items()) + "</div>"
 
 
 # ----------------------------------------------------------------------------- input + settings
