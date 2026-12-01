@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sys
+from datetime import datetime, timezone
 from typing import Any, Optional
 
 import click
@@ -173,7 +174,8 @@ def decide_cmd(path: str, output: Optional[str], decisions_path: Optional[str], 
             else:
                 edit, action = None, {"a": "accept", "j": "reject"}[choice]
             note = click.prompt("  Note (optional)", default="", show_default=False)
-            new.append(Decision(section_id=s.id, origin=s.origin, action=action, edit=edit or None, note=note.strip()))
+            new.append(Decision(section_id=s.id, origin=s.origin, action=action, edit=edit or None, note=note.strip(),
+                                decided_at=datetime.now(timezone.utc).isoformat(timespec="seconds")))
         report = decide(report, new) if new else report
     _write(json.dumps(to_export(report), indent=2), output or path)
     kept = len(report.final.guide.sections) if report.final else 0

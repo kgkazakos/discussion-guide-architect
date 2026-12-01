@@ -21,7 +21,9 @@ def test_paradigm_command():
 
 
 def test_version():
-    assert "0.1.0" in invoke("--version").output
+    from discussion_guide_architect import __version__
+
+    assert __version__ in invoke("--version").output
 
 
 def test_run_no_llm_text():
