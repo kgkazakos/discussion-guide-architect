@@ -223,6 +223,8 @@ def parse_brief(doc: dict[str, Any]) -> tuple[Brief, list[Finding]]:
         audience=_str(doc.get("audience")),
         method=_str(doc.get("method")) or "semi-structured interview",
         session_minutes=_num(doc.get("session_minutes")),
+        study_id=_str(doc.get("study_id")),
+        researcher_id=_str(doc.get("researcher_id")),
         assumptions=assumptions,
         prior_evidence=evidence,
         draft=parse_guide(draft_raw, "human") if draft_raw else None,
@@ -625,7 +627,9 @@ def decide(report: Report, decisions: Iterable[Decision | dict[str, Any]]) -> Re
     for d in decisions:
         if isinstance(d, dict):
             d = Decision(section_id=_str(d.get("section_id")), origin=_str(d.get("origin")),
-                         action=_str(d.get("action")), edit=d.get("edit") or None, note=_str(d.get("note")))
+                         action=_str(d.get("action")), edit=d.get("edit") or None, note=_str(d.get("note")),
+                         edit_source=d.get("edit_source") or None, instruction=_str(d.get("instruction")),
+                         model=d.get("model") or None, decided_at=d.get("decided_at") or None)
         gc = out.check_for(d.origin)
         if gc is None or not any(s.id == d.section_id for s in gc.guide.sections):
             raise ValueError(f"No section {d.section_id} in the {ORIGIN_LABEL[d.origin]} guide.")

@@ -6,7 +6,9 @@ from dataclasses import asdict, dataclass, field
 from typing import Any, Optional
 
 TOOL_NAME = "discussion-guide-architect"
-EXPORT_SCHEMA = "cpr.dga.export/1"
+EXPORT_SCHEMA = "cpr.dga.export/2"
+# Exports this version can read. /1 has no proposals log and no decision provenance.
+READABLE_SCHEMAS = ("cpr.dga.export/1", "cpr.dga.export/2")
 
 AI_PARADIGM = "LLM (reasoning)"
 AI_PARADIGM_RATIONALE = (
@@ -30,6 +32,10 @@ ORIGINS = ("model", "human", "scaffold")
 ORIGIN_LABEL = {"model": "model", "human": "yours", "scaffold": "scaffold"}
 ACTIONS = ("accept", "revise", "reject")
 EDITABLE_FIELDS = ("title", "questions", "disconfirming_signal", "minutes", "targets")
+# Who wrote a revision: the researcher by hand, or the model at the researcher's instruction.
+EDIT_SOURCES = ("researcher", "model")
+PROPOSAL_SCOPES = ("section", "guide")
+PROPOSAL_STATUSES = ("proposed", "accepted", "rejected")
 
 SYNTHETIC_KEY = "_cpr_synthetic"
 SYNTHETIC_THRESHOLD = 0.30
@@ -130,6 +136,9 @@ class Guide:
     model: Optional[str] = None
     # Fields in the source the tool does not use (for a model: any score, confidence or verdict).
     dropped: list[str] = field(default_factory=list)
+    # A model draft that ended early (stopped by the researcher, or the stream broke).
+    incomplete: bool = False
+    note: str = ""
 
 
 @dataclass
@@ -138,6 +147,9 @@ class Brief:
     audience: str = ""
     method: str = "semi-structured interview"
     session_minutes: Optional[float] = None
+    # Optional ids carried into the friction events of the export.
+    study_id: str = ""
+    researcher_id: str = ""
     assumptions: list[Assumption] = field(default_factory=list)
     prior_evidence: list[EvidenceItem] = field(default_factory=list)
     draft: Optional[Guide] = None
@@ -179,6 +191,11 @@ class Decision:
     action: str
     edit: Optional[dict[str, Any]] = None
     note: str = ""
+    # For a revise: who wrote it. "model" means a proposal the researcher asked for and accepted.
+    edit_source: Optional[str] = None
+    instruction: str = ""
+    model: Optional[str] = None
+    decided_at: Optional[str] = None
 
     def __post_init__(self) -> None:
         if self.action not in ACTIONS:
@@ -192,6 +209,46 @@ class Decision:
         bad = sorted(set(self.edit or {}) - set(EDITABLE_FIELDS))
         if bad:
             raise ValueError(f"cannot edit {bad}; editable fields are {list(EDITABLE_FIELDS)}")
+        if self.action == "revise" and self.edit_source is None:
+            self.edit_source = "researcher"
+        if self.action != "revise":
+            self.edit_source = None
+        if self.edit_source is not None and self.edit_source not in EDIT_SOURCES:
+            raise ValueError(f"edit_source must be one of {EDIT_SOURCES}, got {self.edit_source!r}")
+        if self.edit_source == "model" and not self.instruction:
+            raise ValueError(f"a model revision of {self.section_id} records the instruction that asked for it")
+
+
+@dataclass
+class Proposal:
+    """A revision the model proposed at the researcher's instruction, checked by the engine.
+
+    It changes nothing until the researcher accepts it. Rejecting a proposal leaves the
+    section as it was; it is not a decision on the section.
+    """
+
+    id: str
+    scope: str                      # "section" or "guide"
+    instruction: str
+    model: str
+    origin: str                     # the guide the targeted sections belong to
+    sections: list[Section] = field(default_factory=list)   # proposed versions, same ids
+    rationale: str = ""
+    findings_before: list[Finding] = field(default_factory=list)
+    findings_after: list[Finding] = field(default_factory=list)
+    status: str = "proposed"
+    proposed_at: Optional[str] = None
+    decided_at: Optional[str] = None
+
+    def __post_init__(self) -> None:
+        if self.scope not in PROPOSAL_SCOPES:
+            raise ValueError(f"scope must be one of {PROPOSAL_SCOPES}, got {self.scope!r}")
+        if self.status not in PROPOSAL_STATUSES:
+            raise ValueError(f"status must be one of {PROPOSAL_STATUSES}, got {self.status!r}")
+
+    @property
+    def section_ids(self) -> list[str]:
+        return [s.id for s in self.sections]
 
 
 @dataclass
@@ -208,6 +265,8 @@ class Report:
     decisions: list[Decision] = field(default_factory=list)
     # The guide built from accepted and revised sections. None until the researcher decides.
     final: Optional[GuideCheck] = None
+    # Every model proposal the researcher asked for, with its outcome.
+    proposals: list[Proposal] = field(default_factory=list)
 
     @property
     def lead(self) -> Optional[GuideCheck]:
@@ -228,4 +287,5 @@ class Report:
             "model_note": self.model_note,
             "decisions": [asdict(d) for d in self.decisions],
             "final": self.final.to_dict() if self.final else None,
+            "proposals": [asdict(p) for p in self.proposals],
         }

@@ -9,10 +9,11 @@ from typing import Any
 
 import yaml
 
-from .engine import check_guide, decide, parse_guide, undecided
+from .engine import apply_edit, check_guide, decide, parse_guide, undecided
 from .models import (
     AI_PARADIGM,
     EXPORT_SCHEMA,
+    READABLE_SCHEMAS,
     ORIGIN_LABEL,
     TOOL_NAME,
     Assumption,
@@ -20,7 +21,9 @@ from .models import (
     EvidenceItem,
     Finding,
     GuideCheck,
+    Proposal,
     Report,
+    Section,
 )
 
 
@@ -42,20 +45,32 @@ def to_export(report: Report) -> dict[str, Any]:
         # No _cpr_synthetic block: a guide is a research instrument, not synthetic data
         # about people. Model-written sections carry origin "model" and the model id.
         "report": report.to_dict(),
+        # One event per researcher action on model output, in the friction-event shape
+        # epistemic-friction-logger reads from a .json file with an "events" key.
+        "events": friction_events(report),
     }
 
 
 def is_export(doc: dict[str, Any]) -> bool:
-    return doc.get("schema") == EXPORT_SCHEMA and isinstance(doc.get("report"), dict)
+    return doc.get("schema") in READABLE_SCHEMAS and isinstance(doc.get("report"), dict)
+
+
+def _guide_from(g: dict[str, Any]):
+    guide = parse_guide(g.get("sections", []), g["origin"], model=g.get("model"))
+    guide.dropped = list(g.get("dropped", []))
+    guide.incomplete = bool(g.get("incomplete", False))
+    guide.note = g.get("note", "") or ""
+    return guide
 
 
 def report_from_export(doc: dict[str, Any]) -> Report:
-    """Rebuild a report from an export, so decisions refer to the exact guides that were shown.
+    """Rebuild a report from a /1 or /2 export, so decisions refer to the exact guides shown.
 
-    Guides are verified again (the checks are deterministic) and decisions are re-applied.
+    Guides are verified again (the checks are deterministic), decisions are re-applied and
+    the proposals log is carried over as it was recorded.
     """
     if not is_export(doc):
-        raise ValueError(f"Not a {EXPORT_SCHEMA} export.")
+        raise ValueError(f"Not a discussion-guide-architect export ({', '.join(READABLE_SCHEMAS)}).")
     r = doc["report"]
     b = r.get("brief") or {}
     brief = Brief(
@@ -63,22 +78,89 @@ def report_from_export(doc: dict[str, Any]) -> Report:
         audience=b.get("audience", ""),
         method=b.get("method", ""),
         session_minutes=b.get("session_minutes"),
+        study_id=b.get("study_id", "") or "",
+        researcher_id=b.get("researcher_id", "") or "",
         assumptions=[Assumption(**a) for a in b.get("assumptions", [])],
         prior_evidence=[EvidenceItem(**e) for e in b.get("prior_evidence", [])],
     )
-    checks = []
-    for c in r.get("checks", []):
-        g = c["guide"]
-        guide = parse_guide(g.get("sections", []), g["origin"], model=g.get("model"))
-        guide.dropped = list(g.get("dropped", []))
-        checks.append(check_guide(guide, brief))
+    checks = [check_guide(_guide_from(c["guide"]), brief) for c in r.get("checks", [])]
+    proposals = []
+    for p in r.get("proposals", []) or []:
+        proposals.append(Proposal(
+            id=p["id"], scope=p["scope"], instruction=p.get("instruction", ""), model=p.get("model", ""),
+            origin=p["origin"],
+            sections=_guide_from({"origin": p["origin"], "sections": p.get("sections", [])}).sections,
+            rationale=p.get("rationale", ""),
+            findings_before=[Finding(**f) for f in p.get("findings_before", [])],
+            findings_after=[Finding(**f) for f in p.get("findings_after", [])],
+            status=p.get("status", "proposed"), proposed_at=p.get("proposed_at"), decided_at=p.get("decided_at"),
+        ))
     report = Report(
         tool=r.get("tool", TOOL_NAME), version=r.get("version", ""), brief=brief,
         readiness=[Finding(**f) for f in r.get("readiness", [])],
         synthetic_share=r.get("synthetic_share"), checks=checks,
-        model=r.get("model"), model_note=r.get("model_note"),
+        model=r.get("model"), model_note=r.get("model_note"), proposals=proposals,
     )
     return decide(report, r.get("decisions", [])) if r.get("decisions") else report
+
+
+# --------------------------------------------------------------------------- friction events
+def section_text(s: Section) -> str:
+    """A section as plain text: what a friction event compares before and after."""
+    lines = [s.title]
+    if s.disconfirming_signal:
+        lines.append(f"Disconfirms if: {s.disconfirming_signal}")
+    for i, q in enumerate(s.questions, start=1):
+        lines.append(f"{i}. {q.text}")
+        lines += [f"   - {p}" for p in q.probes]
+    return "\n".join(lines)
+
+
+def _slug(text: str) -> str:
+    words = "".join(ch.lower() if ch.isalnum() else " " for ch in text).split()
+    return "-".join(words[:6])
+
+
+def friction_events(report: Report) -> list[dict[str, Any]]:
+    """One event per researcher action on model output.
+
+    Field names and values follow epistemic-friction-logger's FrictionEvent, so its
+    `.json` loader reads the export's "events" list directly. Only model output counts:
+    decisions on scaffold or researcher-written sections are not friction with a model.
+    - a decision on a model section: accept -> acceptance, reject -> rejection,
+      revise -> edit (human_output is the revised text; a revision the model wrote at the
+      researcher's instruction carries the instruction as rationale)
+    - a model proposal the researcher accepted or rejected -> acceptance or rejection
+    """
+    b = report.brief
+    base = {"study_id": b.study_id or _slug(b.goal) or "study", "researcher_id": b.researcher_id or "researcher",
+            "artifact_type": "other", "ai_tool": TOOL_NAME}
+    events: list[dict[str, Any]] = []
+    for d in report.decisions:
+        gc = report.check_for(d.origin)
+        if d.origin != "model" or gc is None:
+            continue
+        src = next((s for s in gc.guide.sections if s.id == d.section_id), None)
+        if src is None:
+            continue
+        friction = {"accept": "acceptance", "reject": "rejection", "revise": "edit"}[d.action]
+        tags = ["guide-section", src.id]
+        if d.edit_source == "model":
+            tags.append("edited-via-model-proposal")
+        events.append({**base, "friction_type": friction, "ai_output": section_text(src),
+                       "human_output": section_text(apply_edit(src, d.edit)) if d.action == "revise" else "",
+                       "ai_model": gc.guide.model or "", "rationale": d.instruction or d.note,
+                       "tags": tags, "timestamp": d.decided_at or "",
+                       "event_id": f"dga:decision:{d.origin}:{d.section_id}"})
+    for p in report.proposals:
+        if p.status == "proposed":
+            continue
+        events.append({**base, "friction_type": "acceptance" if p.status == "accepted" else "rejection",
+                       "ai_output": "\n\n".join(section_text(s) for s in p.sections), "human_output": "",
+                       "ai_model": p.model, "rationale": p.instruction,
+                       "tags": ["model-proposal", p.scope, *p.section_ids], "timestamp": p.decided_at or "",
+                       "event_id": f"dga:proposal:{p.id}"})
+    return events
 
 
 # --------------------------------------------------------------------------- text
