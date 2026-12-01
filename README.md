@@ -8,10 +8,11 @@ CPR Phase II, Frame A (Test-Time Deliberation), tool 5. It reads a research brie
 
 discussion-guide-architect reads a brief (goal, audience, session length, the assumptions under test, optional prior evidence and an optional draft guide of your own) and produces:
 
-1. A guide from a reasoning model. Each core section carries its targets (assumption ids), a disconfirming signal, open questions with probes, minutes, and a written design rationale: why the section can disconfirm its targets and which alternative designs were weaker and why.
+1. A guide from a reasoning model, streamed section by section. Each core section carries its targets (assumption ids), a disconfirming signal, open questions with probes, minutes, and a written design rationale: why the section can disconfirm its targets and which alternative designs were weaker and why.
 2. A verification of that guide by the engine: coverage of every assumption, unjustified or unanchored sections, signals that only negate the assumption, time budget, sequence, and a lint of every question and probe. The same rules check your own draft and the scaffold.
 3. A scaffold guide built with no model (one section per assumption, two for high-stakes ones, minutes weighted by stakes) and a readiness check on the brief itself.
-4. Your decisions. You accept, revise or reject each section, from any guide. The final guide is built only from accepted and revised sections, verified again, and rendered as fieldwork Markdown.
+4. Revisions you ask for. Give a section, or the whole guide, a one-line instruction ("make this less leading", "cut the warm-up to 3 minutes") and the model proposes a revision. You see it as a diff with the verifier's findings before and after, and you accept or reject it. Editing by hand stays, and is the only way to revise with no model.
+5. Your decisions. You accept, revise or reject each section, from any guide. The final guide is built only from accepted and revised sections, verified again, and rendered as fieldwork Markdown.
 
 Read the coverage first. A guide that cannot disconfirm an assumption will quietly confirm it.
 
@@ -68,14 +69,14 @@ dga run examples/onboarding-brief.json              # model guide, verified, plu
 dga run examples/onboarding-brief.json --no-llm     # scaffold and verifier only
 dga check examples/confirming-draft.json            # verify your own draft, no model
 dga scaffold examples/onboarding-brief.json -o draft.json   # editable scaffold, ready for check
-dga export examples/onboarding-brief.json -o guide.json     # versioned JSON (cpr.dga.export/1)
+dga export examples/onboarding-brief.json -o guide.json     # versioned JSON (cpr.dga.export/2)
 dga decide guide.json                               # accept, revise or reject each section
 dga decide guide.json --decisions decisions.json    # same, from a file
 dga fieldwork guide.json -o discussion-guide.md     # accepted and revised sections only
 dga paradigm                                        # paradigm + rationale
 ```
 
-`run` and `export` accept `--no-llm` and `--model`. `decide` works on an export, so your decisions refer to the exact guide you saw; a decisions file is a list of `{section_id, origin, action, edit?, note?}`, where `origin` is `model`, `human` or `scaffold` and `edit` may change `title`, `questions`, `disconfirming_signal`, `minutes` or `targets`.
+`run` and `export` accept `--no-llm` and `--model`. `decide` works on an export, so your decisions refer to the exact guide you saw; a decisions file is a list of `{section_id, origin, action, edit?, note?, decided_at?}`, where `origin` is `model`, `human` or `scaffold` and `edit` may change `title`, `questions`, `disconfirming_signal`, `minutes` or `targets`.
 
 ## Streamlit
 
@@ -83,9 +84,20 @@ dga paradigm                                        # paradigm + rationale
 streamlit run discussion_guide_architect/app.py
 ```
 
-Two modes, switched at the top. **Review** lists the sections in a narrow rail (title, minutes, origin, decision mark) with an Overview row first, and shows one section at a time: its targets, its disconfirming signal, its numbered questions and probes with each finding placed on the question it concerns, and the rationale in a "Model reasoning" expander. Accept, Revise (inline editing) and Reject record your decision and move to the next undecided section; progress reads "5 of 8 decided" and a filter shows undecided sections only. Overview holds the brief's readiness findings, the guide-level checks and the coverage matrix. **Fieldwork** shows only the sections you accepted or revised, as a document to take into a session, and downloads it as Markdown.
+Two modes, switched at the top.
 
-Frame A visual language: deep violet accent `#4f3d8f` used sparingly (active section, primary button), DM Sans for guide text, DM Mono for ids and chips, cream background, few borders. The model picker, the input and the guide source (model, yours, scaffold) live in a Settings popover. Paste a saved export there to reopen a guide and your decisions without calling the model again; `?example=<file>` and `?mode=fieldwork` open the app directly on an example or mode.
+**Review** is where you work with the model.
+
+- The guide streams in. Each section appears as the model finishes writing it and is checked by the rules as it lands, with a quiet status line ("Drafting S3", "Checking S3"). Stop ends the draft and keeps the sections that already arrived, marked incomplete. With the model off, the scaffold appears at once; a saved export opens at once and never re-drafts.
+- A narrow rail lists the sections with their decision mark, and an Overview row holds the brief's readiness findings, the guide-level checks, the coverage matrix and the instruction box for the whole guide. The main panel shows one section at a time.
+- Findings sit in the text. A flagged phrase or question is underlined in place; the underline style and a small mark carry the severity (solid with "!!" for high, dashed with "!" for medium, dotted for low), and hovering, focusing or tapping it shows the rule id, severity and message.
+- Every section and question has a margin mark for where it came from: **M** model, **S** scaffold, **Y** yours, **R** revised by you, **A** revised by the model at your instruction. One legend sits under the rail.
+- Ask the model to revise a section, or the guide, in one line. The proposal comes back as a word-level diff with the rules' findings before and after. Accept it or reject it; rejecting a proposal leaves the section as it was, and a guide proposal is accepted or rejected as a whole. Accept, Revise (by hand) and Reject decide the section itself and move to the next undecided one.
+- The model's rationale for each section sits in a "Model reasoning" expander. It is the model's written justification, not a transcript of its reasoning, and the engine checks every proposal: the model never grades itself.
+
+**Fieldwork** shows only the sections you accepted or revised, as a clean document to take into a session (no marks, findings or rationale), and downloads it as Markdown.
+
+Frame A visual language: the app follows your system's light or dark setting, with deep violet `#4f3d8f` (lightened in dark mode) as a sparing accent for the active section, the primary button and your instructions' revisions. DM Sans for guide text, DM Mono for ids and marks, few borders, and short fades when sections arrive or change, switched off when your system asks for reduced motion. The model picker, the input and the guide source (model, yours, scaffold) live in a Settings popover; `?example=<file>` and `?mode=fieldwork` open the app directly on an example or mode.
 
 ## The verifier
 
@@ -124,7 +136,7 @@ Coverage is a matrix of assumptions by sections, as counts. There is no overall 
 
 ## Input format
 
-A brief is a JSON or YAML object. `assumptions` is the field that matters; `stakes` is `high`, `medium` or `low` (default `medium`). `guide` is optional: your own draft, in the same shape the model returns.
+A brief is a JSON or YAML object. `assumptions` is the field that matters; `stakes` is `high`, `medium` or `low` (default `medium`). `guide` is optional: your own draft, in the same shape the model returns. `study_id` and `researcher_id` are optional and label the friction events in the export.
 
 ```json
 {
@@ -146,18 +158,27 @@ A brief is a JSON or YAML object. `assumptions` is the field that matters; `stak
 See `examples/`:
 
 - `onboarding-brief.json` a clean brief with five assumptions of mixed stakes and no draft
-- `onboarding-brief.export.json` a real export of that brief from `anthropic/claude-opus-5-5`, to open without a key
+- `onboarding-brief.export.json` a real export of that brief from `anthropic/claude-opus-5-5`, to open without a key (written by v0.1 as `cpr.dga.export/1`, which the tool still reads)
 - `confirming-draft.json` a researcher draft that fires every guide and question rule
 - `thin-brief.json` vague, duplicate and missing-id assumptions with no session length
 - `topic-brief.json` a brief that lists topics instead of assumptions
 - `synthetic-evidence.json` prior evidence with nested synthetic ancestry above 30%
+
+## Export schema
+
+`cpr.dga.export/2` holds the brief, the readiness findings, every guide with its checks, your decisions, the final guide and two additions over `/1`:
+
+- **Decision provenance.** A revision records who wrote it (`edit_source`: `researcher`, or `model` with the `instruction` you gave and the model id) and when (`decided_at`).
+- **Proposals log.** Every revision you asked the model for, with the instruction, the proposed sections, the model's rationale, the rules' findings before and after, and whether you accepted or rejected it.
+
+A top-level `events` list gives one event per action you took on model output (accepting, rejecting or editing a model section; accepting or rejecting a model proposal), in the field names epistemic-friction-logger reads, so `efl report --log guide-export.json` profiles where you overrode the model. Decisions on scaffold or hand-written sections are not friction with a model and are left out. Exports written as `/1` still open.
 
 ## Build
 
 - Reasoning-model guide verified by a deterministic rule set; scaffold and verifier as the fallback.
 - `paradigm` command and `--no-llm` flag, per the Phase II conventions.
 - pytest suite, CI on Python 3.10, 3.11, 3.12.
-- Versioned export `cpr.dga.export/1`, recording the model id and every researcher decision.
+- Versioned export `cpr.dga.export/2` (reads `/1`), recording the model id, every researcher decision and every proposal.
 
 ## IP
 
