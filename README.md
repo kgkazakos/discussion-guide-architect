@@ -49,17 +49,20 @@ python -m pip install --upgrade pip setuptools wheel
 pip install -e ".[dev,ui]" --no-build-isolation
 ```
 
-The model layer uses `litellm`, a core dependency. The default is `anthropic/claude-opus-5-5`, because the reasoning is the product. If the model is unavailable or its reply is unusable, the report falls back to the `--no-llm` scaffold and verifier with a visible "model unavailable" note.
+The model layer uses `litellm`, a core dependency. The default is `anthropic/claude-opus-5-5` at reasoning effort `high`, because the reasoning is the product. If a model call fails or its reply is unusable, the report falls back to the `--no-llm` scaffold and verifier, and a note names the error (for example `model call failed (openai/gpt-6.2-astra): RateLimitError: ...`). The note is in the report and the export and is also printed to stderr.
 
 ### Choosing a model
 
-Precedence: `--model`, then `CPR_LLM_MODEL`, then the default. Any litellm id works.
+Model precedence: `--model`, then `CPR_LLM_MODEL`, then the default. Any litellm id works.
+
+Reasoning effort precedence: `--effort`, then `CPR_LLM_EFFORT`, then `high`. The levels are `low`, `medium`, `high`, `xhigh` and `max`. The effort goes through litellm, which translates it for each provider, and it is sent only to models litellm marks as reasoning models; for others, such as a local Ollama model, no effort is sent. A provider that does not accept a level returns an error, which the note shows. No sampling settings (temperature, top_p, top_k) are sent. The export records the effort sent and the token usage the provider reported, reasoning tokens included.
 
 ```bash
-dga run brief.json --model anthropic/claude-opus-5-5   # ANTHROPIC_API_KEY
-dga run brief.json --model openai/gpt-5.5              # OPENAI_API_KEY
-dga run brief.json --model gemini/gemini-3.5-flash     # GEMINI_API_KEY
-dga run brief.json --model ollama/llama3.1             # local Ollama, no key
+dga run brief.json --model anthropic/claude-opus-5-5           # ANTHROPIC_API_KEY
+dga run brief.json --model openai/gpt-6.2-astra                # OPENAI_API_KEY
+dga run brief.json --model gemini/gemini-4-carbon              # GEMINI_API_KEY
+dga run brief.json --model ollama/llama3.1                     # local Ollama, no key, no effort sent
+dga run brief.json --effort medium                             # less reasoning, lower cost
 ```
 
 ## CLI
@@ -67,6 +70,7 @@ dga run brief.json --model ollama/llama3.1             # local Ollama, no key
 ```bash
 dga run examples/onboarding-brief.json              # model guide, verified, plus scaffold
 dga run examples/onboarding-brief.json --no-llm     # scaffold and verifier only
+dga run examples/onboarding-brief.json --effort low # less reasoning, faster and cheaper
 dga check examples/confirming-draft.json            # verify your own draft, no model
 dga scaffold examples/onboarding-brief.json -o draft.json   # editable scaffold, ready for check
 dga export examples/onboarding-brief.json -o guide.json     # versioned JSON (cpr.dga.export/2)
@@ -76,7 +80,7 @@ dga fieldwork guide.json -o discussion-guide.md     # accepted and revised secti
 dga paradigm                                        # paradigm + rationale
 ```
 
-`run` and `export` accept `--no-llm` and `--model`. `decide` works on an export, so your decisions refer to the exact guide you saw; a decisions file is a list of `{section_id, origin, action, edit?, note?, decided_at?}`, where `origin` is `model`, `human` or `scaffold` and `edit` may change `title`, `questions`, `disconfirming_signal`, `minutes` or `targets`.
+`run` and `export` accept `--no-llm`, `--model` and `--effort`. `decide` works on an export, so your decisions refer to the exact guide you saw; a decisions file is a list of `{section_id, origin, action, edit?, note?, decided_at?}`, where `origin` is `model`, `human` or `scaffold` and `edit` may change `title`, `questions`, `disconfirming_signal`, `minutes` or `targets`.
 
 ## Streamlit
 
@@ -97,7 +101,7 @@ Two modes, switched at the top.
 
 **Fieldwork** shows only the sections you accepted or revised, as a clean document to take into a session (no marks, findings or rationale), and downloads it as Markdown.
 
-Frame A visual language: the app follows your system's light or dark setting, with deep violet `#4f3d8f` (lightened in dark mode) as a sparing accent for the active section, the primary button and your instructions' revisions. DM Sans for guide text, DM Mono for ids and marks, few borders, and short fades when sections arrive or change, switched off when your system asks for reduced motion. The model picker, the input and the guide source (model, yours, scaffold) live in a Settings popover; `?example=<file>` and `?mode=fieldwork` open the app directly on an example or mode.
+Frame A visual language: the app follows your system's light or dark setting, with deep violet `#4f3d8f` (lightened in dark mode) as a sparing accent for the active section, the primary button and your instructions' revisions. DM Sans for guide text, DM Mono for ids and marks, few borders, and short fades when sections arrive or change, switched off when your system asks for reduced motion. The model picker, the reasoning effort picker, the input and the guide source (model, yours, scaffold) live in a Settings popover; `?example=<file>` and `?mode=fieldwork` open the app directly on an example or mode.
 
 ## The verifier
 
