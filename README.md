@@ -70,6 +70,10 @@ dga run brief.json --effort medium                             # less reasoning,
 dga run brief.json --timeout 120                               # per-call time limit in seconds (default 300)
 ```
 
+### Tested models
+
+On 2026-12-03 this tool was run on its main example with `anthropic/claude-opus-5-5`, `gemini/gemini-4-carbon` and `openai/gpt-6.2-astra`, as part of testing across the Frame A tools. Gemini 4 Carbon stalled for 10 to 17 minutes and returned no result on 5 of its 25 runs across those tools, about one in five. The 5-minute time limit (`--timeout`) now cuts such a call, and the rule-based result stands.
+
 ## CLI
 
 ```bash
