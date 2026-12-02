@@ -57,12 +57,17 @@ Model precedence: `--model`, then `CPR_LLM_MODEL`, then the default. Any litellm
 
 Reasoning effort precedence: `--effort`, then `CPR_LLM_EFFORT`, then `medium`. The levels are `low`, `medium`, `high`, `xhigh` and `max`. The effort goes through litellm, which translates it for each provider, and it is sent only to models litellm marks as reasoning models; for others, such as a local Ollama model, no effort is sent. A provider that does not accept a level returns an error, which the note shows. No sampling settings (temperature, top_p, top_k) are sent. The export records the effort sent and the token usage the provider reported, reasoning tokens included.
 
+Each model call has a hard time limit: `--timeout` (seconds), then `CPR_LLM_TIMEOUT`, then 300.
+It is a wall-clock limit, so a provider connection that stalls while still open is cut too.
+On timeout the rule-based result stands and the note says the call timed out.
+
 ```bash
 dga run brief.json --model anthropic/claude-opus-5-5           # ANTHROPIC_API_KEY
 dga run brief.json --model openai/gpt-6.2-astra                # OPENAI_API_KEY
 dga run brief.json --model gemini/gemini-4-carbon              # GEMINI_API_KEY
 dga run brief.json --model ollama/llama3.1                     # local Ollama, no key, no effort sent
 dga run brief.json --effort medium                             # less reasoning, lower cost
+dga run brief.json --timeout 120                               # per-call time limit in seconds (default 300)
 ```
 
 ## CLI
@@ -80,7 +85,7 @@ dga fieldwork guide.json -o discussion-guide.md     # accepted and revised secti
 dga paradigm                                        # paradigm + rationale
 ```
 
-`run` and `export` accept `--no-llm`, `--model` and `--effort`. `decide` works on an export, so your decisions refer to the exact guide you saw; a decisions file is a list of `{section_id, origin, action, edit?, note?, decided_at?}`, where `origin` is `model`, `human` or `scaffold` and `edit` may change `title`, `questions`, `disconfirming_signal`, `minutes` or `targets`.
+`run` and `export` accept `--no-llm`, `--model`, `--effort` and `--timeout`. `decide` works on an export, so your decisions refer to the exact guide you saw; a decisions file is a list of `{section_id, origin, action, edit?, note?, decided_at?}`, where `origin` is `model`, `human` or `scaffold` and `edit` may change `title`, `questions`, `disconfirming_signal`, `minutes` or `targets`.
 
 ## Streamlit
 

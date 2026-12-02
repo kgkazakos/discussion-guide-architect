@@ -20,6 +20,10 @@ Reasoning effort is set explicitly (--effort, then CPR_LLM_EFFORT, then "medium"
 through litellm's `reasoning_effort`, which litellm translates for each provider. It is sent
 only to models litellm marks as reasoning-capable. No sampling parameters (temperature, top_p,
 top_k) are ever sent.
+
+Every model call has a hard wall-clock limit (--timeout, then CPR_LLM_TIMEOUT, then 300 s). For
+a streamed guide it covers the whole call, from the request to the last chunk. On timeout the
+result falls back exactly as for any other model error, with a note that says the call timed out.
 """
 
 from __future__ import annotations
@@ -29,7 +33,10 @@ import copy
 import io
 import json
 import os
+import queue
 import re
+import threading
+import time
 from dataclasses import dataclass, field
 from typing import Any, Iterator, Optional
 
@@ -43,6 +50,8 @@ MAX_TOKENS = 32000
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 DEFAULT_EFFORT = "medium"
 EFFORT_ENV = "CPR_LLM_EFFORT"
+DEFAULT_TIMEOUT = 300.0  # seconds of wall-clock time per model call
+TIMEOUT_ENV = "CPR_LLM_TIMEOUT"
 _KEYLIKE = re.compile(r"(sk-[A-Za-z0-9_-]{8,}|AIza[0-9A-Za-z_-]{20,})")
 
 
@@ -63,6 +72,90 @@ def resolve_effort(effort: Optional[str] = None) -> str:
             raise ValueError(f"{EFFORT_ENV}={env!r} is not a reasoning effort; use one of {', '.join(EFFORTS)}.")
         return env
     return DEFAULT_EFFORT
+
+
+def resolve_timeout(timeout: Optional[float] = None) -> float:
+    """Wall-clock seconds per model call. Precedence: --timeout, then CPR_LLM_TIMEOUT, then 300."""
+    raw: Any = timeout if timeout is not None else (os.environ.get(TIMEOUT_ENV) or "").strip()
+    if raw is None or raw == "":
+        return DEFAULT_TIMEOUT
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        raise ValueError(f"Timeout must be a number of seconds, got {raw!r} (from {TIMEOUT_ENV} or --timeout).") from None
+    if not (0 < value < float("inf")):
+        raise ValueError(f"Timeout must be a finite number above 0 seconds, got {raw!r} (from {TIMEOUT_ENV} or --timeout).")
+    return value
+
+
+class CallTimeout(TimeoutError):
+    """The model call did not finish within the wall-clock limit."""
+
+
+def _timed_out(seconds: float) -> CallTimeout:
+    return CallTimeout(f"no reply within {seconds:g} s (the time limit; raise it with --timeout or {TIMEOUT_ENV})")
+
+
+def _with_deadline(fn, seconds: float):
+    """Run fn() and wait at most `seconds` of wall-clock time for it.
+
+    litellm's own `timeout` bounds each network read, so a connection that stalls while still
+    open can run far past it. This is a real limit: fn runs in a daemon thread and is abandoned
+    when time is up. It works off the main thread too (Streamlit), so no signals.
+    """
+    box: dict[str, Any] = {}
+
+    def run() -> None:
+        try:
+            box["value"] = fn()
+        except BaseException as exc:  # handed to the caller below
+            box["error"] = exc
+
+    worker = threading.Thread(target=run, name="dga-model-call", daemon=True)
+    worker.start()
+    worker.join(seconds)
+    if worker.is_alive():
+        raise _timed_out(seconds)
+    if "error" in box:
+        raise box["error"]
+    return box["value"]
+
+
+def _stream_with_deadline(open_stream, seconds: float) -> Iterator[Any]:
+    """Yield the chunks of open_stream() until the stream ends or `seconds` of wall-clock time pass.
+
+    The limit covers the whole call, from the request to the last chunk: a daemon thread makes
+    the request and iterates the stream onto a queue, and this side waits on the queue only
+    for the time that is left. Each wait is silenced (litellm banners); the consumer never is.
+    """
+    q: queue.Queue = queue.Queue()
+
+    def run() -> None:
+        try:
+            for chunk in open_stream():
+                q.put(("chunk", chunk))
+            q.put(("end", None))
+        except BaseException as exc:  # handed to the consumer below
+            q.put(("error", exc))
+
+    deadline = time.monotonic() + seconds
+    threading.Thread(target=run, name="dga-model-stream", daemon=True).start()
+    while True:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise _timed_out(seconds)
+        with _silenced():
+            try:
+                kind, value = q.get(timeout=remaining)
+            except queue.Empty:
+                kind, value = "timeout", None
+        if kind == "timeout":
+            raise _timed_out(seconds)
+        if kind == "error":
+            raise value
+        if kind == "end":
+            return
+        yield value
 
 
 def _reasoning_kwargs(model: str, effort: Optional[str]) -> dict[str, Any]:
@@ -134,12 +227,16 @@ def _silenced():
 
 
 def _call_model(prompt: str, model: str, effort: Optional[str] = None,
-                usage: Optional[dict[str, int]] = None) -> str:
+                usage: Optional[dict[str, int]] = None, timeout: Optional[float] = None) -> str:
+    """One model call. Raises ModelRefused on no content and CallTimeout when the limit passes."""
     import litellm  # lazy: --no-llm paths never import it
 
+    seconds = resolve_timeout(timeout)
+    extra = _reasoning_kwargs(model, effort)
     with _silenced():
-        resp = litellm.completion(model=model, messages=[{"role": "user", "content": prompt}],
-                                  max_tokens=MAX_TOKENS, **_reasoning_kwargs(model, effort))
+        resp = _with_deadline(lambda: litellm.completion(
+            model=model, messages=[{"role": "user", "content": prompt}],
+            max_tokens=MAX_TOKENS, timeout=seconds, **extra), seconds)
     _add_usage(usage, _get(resp, "usage"))
     msg = resp["choices"][0]["message"]
     content = msg.get("content") if hasattr(msg, "get") else getattr(msg, "content", None)
@@ -256,16 +353,17 @@ def _fallback(report: Report, note: str) -> Report:
     return out
 
 
-def enrich(report: Report, model: Optional[str] = None, effort: Optional[str] = None) -> Report:
+def enrich(report: Report, model: Optional[str] = None, effort: Optional[str] = None,
+           timeout: Optional[float] = None) -> Report:
     """Return a copy of the report with the engine-verified model guide leading.
 
     On any failure the returned report equals the input apart from `model_note`, which names
     the error.
     """
-    model, effort = resolve_model(model), resolve_effort(effort)
+    model, effort, timeout = resolve_model(model), resolve_effort(effort), resolve_timeout(timeout)
     usage = new_usage()
     try:
-        text = _call_model(build_prompt(report), model, effort=effort, usage=usage)
+        text = _call_model(build_prompt(report), model, effort=effort, usage=usage, timeout=timeout)
     except Exception as exc:  # fall back to the --no-llm scaffold and verifier, and say why
         return _fallback(report, failure_note(model, exc))
     try:
@@ -295,27 +393,27 @@ class StreamEvent:
 
 
 def _stream_model(prompt: str, model: str, effort: Optional[str] = None,
-                  usage: Optional[dict[str, int]] = None) -> Iterator[str]:
-    """Yield text chunks from a streamed completion. Raises ModelRefused on a refusal.
+                  usage: Optional[dict[str, int]] = None, timeout: Optional[float] = None) -> Iterator[str]:
+    """Yield text chunks from a streamed completion. Raises ModelRefused on a refusal and
+    CallTimeout when the wall-clock limit passes before the last chunk.
 
     Token usage arrives on the final chunk and is added to `usage` when the stream ends.
     """
     import litellm  # lazy: --no-llm paths never import it
 
-    with _silenced():
-        it = iter(litellm.completion(model=model, messages=[{"role": "user", "content": prompt}],
-                                     max_tokens=MAX_TOKENS, stream=True, stream_options={"include_usage": True},
-                                     **_reasoning_kwargs(model, effort)))
+    seconds = resolve_timeout(timeout)
+    extra = _reasoning_kwargs(model, effort)
+
+    def open_stream():
+        return iter(litellm.completion(model=model, messages=[{"role": "user", "content": prompt}],
+                                       max_tokens=MAX_TOKENS, stream=True, stream_options={"include_usage": True},
+                                       timeout=seconds, **extra))
+
     got_text, last_usage = False, None
     try:
-        while True:
-            # Silence each fetch, never the consumer: a generator suspended inside redirect_stdout
-            # would swallow the caller's own output.
-            with _silenced():
-                try:
-                    chunk = next(it)
-                except StopIteration:
-                    break
+        # The fetches are silenced inside _stream_with_deadline, never the consumer: a generator
+        # suspended inside redirect_stdout would swallow the caller's own output.
+        for chunk in _stream_with_deadline(open_stream, seconds):
             last_usage = _get(chunk, "usage") or last_usage
             choices = _get(chunk, "choices") or []
             if not choices:  # the final usage-only chunk carries no choice
@@ -356,19 +454,23 @@ def _parse_line(line: str, n: int) -> tuple[Optional[Section], list[str]]:
 
 def stream_sections(report: Report, model: Optional[str] = None,
                     _chunks: Optional[Iterator[str]] = None, effort: Optional[str] = None,
-                    usage: Optional[dict[str, int]] = None) -> Iterator[StreamEvent]:
+                    usage: Optional[dict[str, int]] = None,
+                    timeout: Optional[float] = None) -> Iterator[StreamEvent]:
     """Stream a model guide section by section.
 
     Yields "progress" while a section's line is arriving, "section" when it is complete,
     then "done", or "failed" with a reason that names the error if the model refuses, errors
     or returns nothing usable. Sections that already arrived stay valid after a failure.
     Token usage is added to `usage`. `_chunks` replaces the model call in tests.
+    A line still arriving when the stream fails or times out is never parsed into a section.
     """
     model, effort = resolve_model(model), resolve_effort(effort)
     buf, n, whole = "", 0, ""
     try:
+        # Inside the try: a bad CPR_LLM_TIMEOUT becomes a failure that names the error (the app).
+        timeout = resolve_timeout(timeout)
         chunks = _chunks if _chunks is not None else _stream_model(build_stream_prompt(report), model,
-                                                                    effort=effort, usage=usage)
+                                                                    effort=effort, usage=usage, timeout=timeout)
         for text in chunks:
             buf += text
             whole += text
@@ -485,9 +587,10 @@ def _json_object(text: str, model: str) -> dict[str, Any]:
     return data
 
 
-def _call_for_proposal(prompt: str, model: str, effort: Optional[str] = None) -> dict[str, Any]:
+def _call_for_proposal(prompt: str, model: str, effort: Optional[str] = None,
+                       timeout: Optional[float] = None) -> dict[str, Any]:
     try:
-        text = _call_model(prompt, model, effort=resolve_effort(effort))
+        text = _call_model(prompt, model, effort=resolve_effort(effort), timeout=resolve_timeout(timeout))
     except Exception as exc:
         raise ModelUnavailable(failure_note(model, exc)) from None
     return _json_object(text, model)
@@ -500,10 +603,11 @@ def _conform(proposed: Section, current: Section) -> Section:
 
 
 def propose_section(report: Report, section: Section, instruction: str, findings: list[Finding],
-                    model: Optional[str] = None, effort: Optional[str] = None) -> tuple[Section, str]:
+                    model: Optional[str] = None, effort: Optional[str] = None,
+                    timeout: Optional[float] = None) -> tuple[Section, str]:
     """The model's proposed revision of one section, and its rationale. Raises ModelUnavailable."""
     model = resolve_model(model)
-    data = _call_for_proposal(build_section_prompt(report, section, instruction, findings), model, effort)
+    data = _call_for_proposal(build_section_prompt(report, section, instruction, findings), model, effort, timeout)
     raw = data.get("section")
     g = parse_guide([raw] if isinstance(raw, dict) else [], section.origin)
     if not g.sections:
@@ -513,7 +617,7 @@ def propose_section(report: Report, section: Section, instruction: str, findings
 
 def propose_guide(report: Report, gc: GuideCheck, instruction: str, model: Optional[str] = None,
                   current: Optional[list[Section]] = None,
-                  effort: Optional[str] = None) -> tuple[list[Section], str]:
+                  effort: Optional[str] = None, timeout: Optional[float] = None) -> tuple[list[Section], str]:
     """The model's proposed changes to the guide (changed sections only) and its rationale.
 
     `current` is the guide as the researcher now sees it (with their revisions applied).
@@ -523,7 +627,7 @@ def propose_guide(report: Report, gc: GuideCheck, instruction: str, model: Optio
     model = resolve_model(model)
     shown = current or gc.guide.sections
     guide = Guide(origin=gc.guide.origin, sections=shown, model=gc.guide.model)
-    data = _call_for_proposal(build_guide_prompt(report, guide, instruction, gc.findings), model, effort)
+    data = _call_for_proposal(build_guide_prompt(report, guide, instruction, gc.findings), model, effort, timeout)
     by_id = {s.id: s for s in shown}
     g = parse_guide(data.get("sections") if isinstance(data.get("sections"), list) else [], gc.guide.origin)
     changed = [_conform(s, by_id[s.id]) for s in g.sections if s.id in by_id]
@@ -533,6 +637,7 @@ def propose_guide(report: Report, gc: GuideCheck, instruction: str, model: Optio
     return changed, str(data.get("rationale") or "").strip()
 
 
-__all__ = ["DEFAULT_EFFORT", "DEFAULT_MODEL", "EDITABLE_FIELDS", "EFFORTS", "ModelRefused", "ModelUnavailable",
-           "StreamEvent", "enrich", "failure_note", "guide_from_stream", "new_usage", "propose_guide",
-           "propose_section", "resolve_effort", "resolve_model", "sent_effort", "stream_sections"]
+__all__ = ["DEFAULT_EFFORT", "DEFAULT_MODEL", "DEFAULT_TIMEOUT", "EDITABLE_FIELDS", "EFFORTS", "CallTimeout",
+           "ModelRefused", "ModelUnavailable", "StreamEvent", "enrich", "failure_note", "guide_from_stream",
+           "new_usage", "propose_guide", "propose_section", "resolve_effort", "resolve_model", "resolve_timeout",
+           "sent_effort", "stream_sections"]
