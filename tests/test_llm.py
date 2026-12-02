@@ -31,7 +31,7 @@ REPLY = {
 def fake(reply):
     seen = {}
 
-    def call(prompt, model):
+    def call(prompt, model, **k):
         seen.update(prompt=prompt, model=model)
         return reply
 
@@ -83,13 +83,13 @@ def test_prompt_includes_draft_and_its_findings(monkeypatch):
 
 
 def test_model_failure_falls_back_to_no_llm_report(monkeypatch):
-    def boom(prompt, model):
+    def boom(prompt, model, **k):
         raise RuntimeError("backend down")
 
     monkeypatch.setattr(llm, "_call_model", boom)
     base = analyze(brief(guide=good_guide()))
     r = llm.enrich(base, model="any/model")
-    assert "model unavailable" in r.model_note
+    assert r.model_note == "model call failed (any/model): RuntimeError: backend down"
     got, want = r.to_dict(), base.to_dict()
     got.pop("model_note"), want.pop("model_note")
     assert got == want
@@ -98,14 +98,14 @@ def test_model_failure_falls_back_to_no_llm_report(monkeypatch):
 
 def test_unparseable_reply_falls_back(monkeypatch):
     for reply in ("no json here", '{"sections": []}', "{not json}"):
-        monkeypatch.setattr(llm, "_call_model", lambda p, m, reply=reply: reply)
+        monkeypatch.setattr(llm, "_call_model", lambda p, m, reply=reply, **k: reply)
         r = llm.enrich(analyze(brief()), model="m")
-        assert r.model is None and "model unavailable" in r.model_note
+        assert r.model is None and r.model_note.startswith("model reply unusable (m): ")
         assert [c.guide.origin for c in r.checks] == ["scaffold"]
 
 
 def test_model_sections_need_researcher_decision(monkeypatch):
-    monkeypatch.setattr(llm, "_call_model", lambda p, m: json.dumps(REPLY))
+    monkeypatch.setattr(llm, "_call_model", lambda p, m, **k: json.dumps(REPLY))
     r = llm.enrich(analyze(brief()), model="m")
     assert r.final is None
     r = decide(r, [{"section_id": "S1", "origin": "model", "action": "accept"},

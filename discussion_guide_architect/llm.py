@@ -12,9 +12,14 @@ arrives. At the researcher's instruction the model proposes a revision of one se
 the whole guide; the engine checks every proposal, and nothing changes until the researcher
 accepts it.
 
-If the model is unavailable or its reply is unusable, the report falls back to the
---no-llm scaffold and verifier, with a visible "model unavailable" note. This module never
-reads back into or mutates any value the engine computed.
+If a model call fails or its reply is unusable, the report falls back to the --no-llm
+scaffold and verifier, with a visible note that names the error. Model errors are never
+swallowed. This module never reads back into or mutates any value the engine computed.
+
+Reasoning effort is set explicitly (--effort, then CPR_LLM_EFFORT, then "high") and sent
+through litellm's `reasoning_effort`, which litellm translates for each provider. It is sent
+only to models litellm marks as reasoning-capable. No sampling parameters (temperature, top_p,
+top_k) are ever sent.
 """
 
 from __future__ import annotations
@@ -33,12 +38,89 @@ from .models import Finding, Guide, GuideCheck, Report, Section
 
 DEFAULT_MODEL = "anthropic/claude-opus-5-5"  # reasoning is the product: default to the strongest reasoner
 MODEL_ENV = "CPR_LLM_MODEL"
-MAX_TOKENS = 8000
+# Thinking counts against max_tokens on Anthropic: leave room for high-effort reasoning.
+MAX_TOKENS = 32000
+EFFORTS = ("low", "medium", "high", "xhigh", "max")
+DEFAULT_EFFORT = "high"
+EFFORT_ENV = "CPR_LLM_EFFORT"
+_KEYLIKE = re.compile(r"(sk-[A-Za-z0-9_-]{8,}|AIza[0-9A-Za-z_-]{20,})")
 
 
 def resolve_model(model: Optional[str] = None) -> str:
     """Any litellm-routable id. Precedence: --model, then CPR_LLM_MODEL, then the default."""
     return model or os.environ.get(MODEL_ENV) or DEFAULT_MODEL
+
+
+def resolve_effort(effort: Optional[str] = None) -> str:
+    """Reasoning effort. Precedence: --effort, then CPR_LLM_EFFORT, then the default (high)."""
+    if effort:
+        if effort not in EFFORTS:
+            raise ValueError(f"Unknown reasoning effort {effort!r}; use one of {', '.join(EFFORTS)}.")
+        return effort
+    env = (os.environ.get(EFFORT_ENV) or "").strip().lower()
+    if env:
+        if env not in EFFORTS:
+            raise ValueError(f"{EFFORT_ENV}={env!r} is not a reasoning effort; use one of {', '.join(EFFORTS)}.")
+        return env
+    return DEFAULT_EFFORT
+
+
+def _reasoning_kwargs(model: str, effort: Optional[str]) -> dict[str, Any]:
+    """`reasoning_effort` for reasoning-capable models; nothing for the rest (for example Ollama)."""
+    if not effort:
+        return {}
+    try:
+        import litellm  # lazy: --no-llm paths never import it
+
+        ok = bool(litellm.supports_reasoning(model=model))
+    except Exception:
+        ok = False
+    return {"reasoning_effort": effort} if ok else {}
+
+
+def sent_effort(model: str, effort: Optional[str]) -> Optional[str]:
+    """The effort a call to `model` actually sends, or None when it sends none."""
+    return _reasoning_kwargs(model, effort).get("reasoning_effort")
+
+
+def new_usage() -> dict[str, int]:
+    return {"calls": 0, "input_tokens": 0, "output_tokens": 0, "reasoning_tokens": 0}
+
+
+def _get(obj: Any, key: str) -> Any:
+    if obj is None:
+        return None
+    if isinstance(obj, dict):
+        return obj.get(key)
+    return getattr(obj, key, None)
+
+
+def _add_usage(acc: Optional[dict[str, int]], usage: Any) -> None:
+    """Add one call's token usage (as the provider reported it through litellm) to `acc`."""
+    if acc is None:
+        return
+    acc["calls"] += 1
+    if usage is None:
+        return
+    acc["input_tokens"] += int(_get(usage, "prompt_tokens") or 0)
+    acc["output_tokens"] += int(_get(usage, "completion_tokens") or 0)
+    acc["reasoning_tokens"] += int(_get(_get(usage, "completion_tokens_details"), "reasoning_tokens") or 0)
+
+
+def _clean(text: Any, limit: int = 300) -> str:
+    """One line, key-like strings redacted, at most `limit` characters."""
+    return _KEYLIKE.sub("[redacted]", " ".join(str(text).split()))[:limit]
+
+
+def failure_note(model: str, exc: BaseException) -> str:
+    """The note shown when a model call fails: it always names the error."""
+    if isinstance(exc, ModelRefused):
+        return f"model returned no content ({model}): {_clean(exc)}"
+    return f"model call failed ({model}): {type(exc).__name__}: {_clean(exc)}"
+
+
+def unusable_note(model: str, reason: str) -> str:
+    return f"model reply unusable ({model}): {_clean(reason)}"
 
 
 @contextlib.contextmanager
@@ -49,12 +131,14 @@ def _silenced():
         yield
 
 
-def _call_model(prompt: str, model: str) -> str:
+def _call_model(prompt: str, model: str, effort: Optional[str] = None,
+                usage: Optional[dict[str, int]] = None) -> str:
     import litellm  # lazy: --no-llm paths never import it
 
     with _silenced():
         resp = litellm.completion(model=model, messages=[{"role": "user", "content": prompt}],
-                                  max_tokens=MAX_TOKENS)
+                                  max_tokens=MAX_TOKENS, **_reasoning_kwargs(model, effort))
+    _add_usage(usage, _get(resp, "usage"))
     msg = resp["choices"][0]["message"]
     content = msg.get("content") if hasattr(msg, "get") else getattr(msg, "content", None)
     if not content:
@@ -164,26 +248,34 @@ def parse_reply(text: str, model: str):
     return guide if guide.sections else None
 
 
-def enrich(report: Report, model: Optional[str] = None) -> Report:
+def _fallback(report: Report, note: str) -> Report:
+    out = copy.deepcopy(report)
+    out.model_note = note
+    return out
+
+
+def enrich(report: Report, model: Optional[str] = None, effort: Optional[str] = None) -> Report:
     """Return a copy of the report with the engine-verified model guide leading.
 
-    On any failure the returned report equals the input apart from `model_note`.
+    On any failure the returned report equals the input apart from `model_note`, which names
+    the error.
     """
-    model = resolve_model(model)
+    model, effort = resolve_model(model), resolve_effort(effort)
+    usage = new_usage()
     try:
-        guide = parse_reply(_call_model(build_prompt(report), model), model)
-    except ModelRefused as exc:
-        guide, reason = None, f"no content: {str(exc)[:160]}"
-    except Exception as exc:  # fall back to the --no-llm scaffold and verifier
-        guide, reason = None, type(exc).__name__
-    else:
-        reason = "" if guide else "unusable reply"
+        text = _call_model(build_prompt(report), model, effort=effort, usage=usage)
+    except Exception as exc:  # fall back to the --no-llm scaffold and verifier, and say why
+        return _fallback(report, failure_note(model, exc))
+    try:
+        guide = parse_reply(text, model)
+    except ValueError as exc:  # json.JSONDecodeError is a ValueError
+        return _fallback(report, unusable_note(model, f"not valid JSON: {exc}"))
     if guide is None:
-        out = copy.deepcopy(report)
-        out.model_note = f"model unavailable ({model}, {reason}); showing the --no-llm scaffold and verifier"
-        return out
+        return _fallback(report, unusable_note(model, "no JSON object with guide sections in the reply"))
     out = add_guide(report, guide, first=True)
     out.model = model
+    out.effort = sent_effort(model, effort)
+    out.usage = usage
     return out
 
 
@@ -200,31 +292,43 @@ class StreamEvent:
     dropped: list[str] = field(default_factory=list)
 
 
-def _stream_model(prompt: str, model: str) -> Iterator[str]:
-    """Yield text chunks from a streamed completion. Raises ModelRefused on a refusal."""
+def _stream_model(prompt: str, model: str, effort: Optional[str] = None,
+                  usage: Optional[dict[str, int]] = None) -> Iterator[str]:
+    """Yield text chunks from a streamed completion. Raises ModelRefused on a refusal.
+
+    Token usage arrives on the final chunk and is added to `usage` when the stream ends.
+    """
     import litellm  # lazy: --no-llm paths never import it
 
     with _silenced():
         it = iter(litellm.completion(model=model, messages=[{"role": "user", "content": prompt}],
-                                     max_tokens=MAX_TOKENS, stream=True))
-    got_text = False
-    while True:
-        # Silence each fetch, never the consumer: a generator suspended inside redirect_stdout
-        # would swallow the caller's own output.
-        with _silenced():
-            try:
-                chunk = next(it)
-            except StopIteration:
-                break
-        choice = chunk["choices"][0]
-        delta = choice.get("delta") if hasattr(choice, "get") else getattr(choice, "delta", None)
-        text = (delta.get("content") if hasattr(delta, "get") else getattr(delta, "content", None)) if delta else None
-        if text:
-            got_text = True
-            yield text
-        finish = choice.get("finish_reason") if hasattr(choice, "get") else getattr(choice, "finish_reason", None)
-        if finish in ("content_filter", "refusal") and not got_text:
-            raise ModelRefused(f"refused ({finish})")
+                                     max_tokens=MAX_TOKENS, stream=True, stream_options={"include_usage": True},
+                                     **_reasoning_kwargs(model, effort)))
+    got_text, last_usage = False, None
+    try:
+        while True:
+            # Silence each fetch, never the consumer: a generator suspended inside redirect_stdout
+            # would swallow the caller's own output.
+            with _silenced():
+                try:
+                    chunk = next(it)
+                except StopIteration:
+                    break
+            last_usage = _get(chunk, "usage") or last_usage
+            choices = _get(chunk, "choices") or []
+            if not choices:  # the final usage-only chunk carries no choice
+                continue
+            choice = choices[0]
+            delta = _get(choice, "delta")
+            text = _get(delta, "content") if delta else None
+            if text:
+                got_text = True
+                yield text
+            finish = _get(choice, "finish_reason")
+            if finish in ("content_filter", "refusal") and not got_text:
+                raise ModelRefused(f"refused ({finish})")
+    finally:
+        _add_usage(usage, last_usage)
     if not got_text:
         raise ModelRefused("empty reply")
 
@@ -249,18 +353,21 @@ def _parse_line(line: str, n: int) -> tuple[Optional[Section], list[str]]:
 
 
 def stream_sections(report: Report, model: Optional[str] = None,
-                    _chunks: Optional[Iterator[str]] = None) -> Iterator[StreamEvent]:
+                    _chunks: Optional[Iterator[str]] = None, effort: Optional[str] = None,
+                    usage: Optional[dict[str, int]] = None) -> Iterator[StreamEvent]:
     """Stream a model guide section by section.
 
     Yields "progress" while a section's line is arriving, "section" when it is complete,
-    then "done", or "failed" with a reason if the model refuses, errors or returns nothing
-    usable. Sections that already arrived stay valid after a failure. `_chunks` replaces
-    the model call in tests.
+    then "done", or "failed" with a reason that names the error if the model refuses, errors
+    or returns nothing usable. Sections that already arrived stay valid after a failure.
+    Token usage is added to `usage`. `_chunks` replaces the model call in tests.
     """
-    model = resolve_model(model)
+    model, effort = resolve_model(model), resolve_effort(effort)
     buf, n, whole = "", 0, ""
     try:
-        for text in (_chunks if _chunks is not None else _stream_model(build_stream_prompt(report), model)):
+        chunks = _chunks if _chunks is not None else _stream_model(build_stream_prompt(report), model,
+                                                                    effort=effort, usage=usage)
+        for text in chunks:
             buf += text
             whole += text
             while "\n" in buf:
@@ -281,29 +388,29 @@ def stream_sections(report: Report, model: Optional[str] = None,
             for sec in (g.sections if g else []):
                 n += 1
                 yield StreamEvent("section", section=sec)
-        yield StreamEvent("done") if n else StreamEvent("failed", reason="unusable reply")
-    except ModelRefused as exc:
-        yield StreamEvent("failed", reason=f"no content: {str(exc)[:160]}")
-    except Exception as exc:  # the sections already yielded stand
-        yield StreamEvent("failed", reason=type(exc).__name__)
+        yield StreamEvent("done") if n else StreamEvent(
+            "failed", reason=unusable_note(model, "no guide sections in the reply"))
+    except Exception as exc:  # the sections already yielded stand; the reason names the error
+        yield StreamEvent("failed", reason=failure_note(model, exc))
 
 
 def guide_from_stream(report: Report, sections: list[Section], model: str, dropped: list[str],
-                      incomplete: bool = False, note: str = "") -> Report:
+                      incomplete: bool = False, note: str = "", effort: Optional[str] = None,
+                      usage: Optional[dict[str, int]] = None) -> Report:
     """The report with the streamed sections as the leading model guide, verified by the engine.
 
-    With no sections, the report is returned with a model note and no model guide.
+    With no sections, the report is returned with a model note (the stream's failure reason,
+    when there is one) and no model guide. `effort` is the effort the stream actually sent.
     """
     model = resolve_model(model)
     if not sections:
-        out = copy.deepcopy(report)
-        out.model_note = (f"model unavailable ({model}, {note or 'no sections arrived'}); "
-                          "showing the --no-llm scaffold and verifier")
-        return out
+        return _fallback(report, note or unusable_note(model, "no sections arrived"))
     guide = Guide(origin="model", sections=copy.deepcopy(sections), model=model, dropped=list(dropped),
                   incomplete=incomplete, note=note)
     out = add_guide(report, guide, first=True)
     out.model = model
+    out.effort = effort
+    out.usage = dict(usage) if usage else None
     return out
 
 
@@ -363,28 +470,25 @@ def build_guide_prompt(report: Report, guide: Guide, instruction: str, findings:
     ])
 
 
-def _json_object(text: str) -> dict[str, Any]:
+def _json_object(text: str, model: str) -> dict[str, Any]:
     m = re.search(r"\{.*\}", text or "", re.DOTALL)
     if not m:
-        raise ModelUnavailable("unusable reply")
+        raise ModelUnavailable(unusable_note(model, "no JSON object in the reply"))
     try:
         data = json.loads(m.group(0))
-    except json.JSONDecodeError:
-        raise ModelUnavailable("unusable reply") from None
+    except json.JSONDecodeError as exc:
+        raise ModelUnavailable(unusable_note(model, f"not valid JSON: {exc}")) from None
     if not isinstance(data, dict):
-        raise ModelUnavailable("unusable reply")
+        raise ModelUnavailable(unusable_note(model, "the reply is not a JSON object"))
     return data
 
 
-def _call_for_proposal(prompt: str, model: str) -> dict[str, Any]:
+def _call_for_proposal(prompt: str, model: str, effort: Optional[str] = None) -> dict[str, Any]:
     try:
-        return _json_object(_call_model(prompt, model))
-    except ModelUnavailable:
-        raise
-    except ModelRefused as exc:
-        raise ModelUnavailable(f"no content: {str(exc)[:160]}") from None
+        text = _call_model(prompt, model, effort=resolve_effort(effort))
     except Exception as exc:
-        raise ModelUnavailable(type(exc).__name__) from None
+        raise ModelUnavailable(failure_note(model, exc)) from None
+    return _json_object(text, model)
 
 
 def _conform(proposed: Section, current: Section) -> Section:
@@ -394,19 +498,20 @@ def _conform(proposed: Section, current: Section) -> Section:
 
 
 def propose_section(report: Report, section: Section, instruction: str, findings: list[Finding],
-                    model: Optional[str] = None) -> tuple[Section, str]:
+                    model: Optional[str] = None, effort: Optional[str] = None) -> tuple[Section, str]:
     """The model's proposed revision of one section, and its rationale. Raises ModelUnavailable."""
     model = resolve_model(model)
-    data = _call_for_proposal(build_section_prompt(report, section, instruction, findings), model)
+    data = _call_for_proposal(build_section_prompt(report, section, instruction, findings), model, effort)
     raw = data.get("section")
     g = parse_guide([raw] if isinstance(raw, dict) else [], section.origin)
     if not g.sections:
-        raise ModelUnavailable("unusable reply")
+        raise ModelUnavailable(unusable_note(model, "no usable 'section' in the reply"))
     return _conform(g.sections[0], section), str(data.get("rationale") or "").strip()
 
 
 def propose_guide(report: Report, gc: GuideCheck, instruction: str, model: Optional[str] = None,
-                  current: Optional[list[Section]] = None) -> tuple[list[Section], str]:
+                  current: Optional[list[Section]] = None,
+                  effort: Optional[str] = None) -> tuple[list[Section], str]:
     """The model's proposed changes to the guide (changed sections only) and its rationale.
 
     `current` is the guide as the researcher now sees it (with their revisions applied).
@@ -416,7 +521,7 @@ def propose_guide(report: Report, gc: GuideCheck, instruction: str, model: Optio
     model = resolve_model(model)
     shown = current or gc.guide.sections
     guide = Guide(origin=gc.guide.origin, sections=shown, model=gc.guide.model)
-    data = _call_for_proposal(build_guide_prompt(report, guide, instruction, gc.findings), model)
+    data = _call_for_proposal(build_guide_prompt(report, guide, instruction, gc.findings), model, effort)
     by_id = {s.id: s for s in shown}
     g = parse_guide(data.get("sections") if isinstance(data.get("sections"), list) else [], gc.guide.origin)
     changed = [_conform(s, by_id[s.id]) for s in g.sections if s.id in by_id]
@@ -426,5 +531,6 @@ def propose_guide(report: Report, gc: GuideCheck, instruction: str, model: Optio
     return changed, str(data.get("rationale") or "").strip()
 
 
-__all__ = ["DEFAULT_MODEL", "EDITABLE_FIELDS", "ModelRefused", "ModelUnavailable", "StreamEvent", "enrich",
-           "guide_from_stream", "propose_guide", "propose_section", "resolve_model", "stream_sections"]
+__all__ = ["DEFAULT_EFFORT", "DEFAULT_MODEL", "EDITABLE_FIELDS", "EFFORTS", "ModelRefused", "ModelUnavailable",
+           "StreamEvent", "enrich", "failure_note", "guide_from_stream", "new_usage", "propose_guide",
+           "propose_section", "resolve_effort", "resolve_model", "sent_effort", "stream_sections"]

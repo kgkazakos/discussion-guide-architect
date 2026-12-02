@@ -262,6 +262,10 @@ class Report:
     checks: list[GuideCheck] = field(default_factory=list)
     model: Optional[str] = None
     model_note: Optional[str] = None
+    # The reasoning effort the model call actually sent (None when none was sent), and the
+    # provider-reported token usage: {"calls", "input_tokens", "output_tokens", "reasoning_tokens"}.
+    effort: Optional[str] = None
+    usage: Optional[dict[str, int]] = None
     decisions: list[Decision] = field(default_factory=list)
     # The guide built from accepted and revised sections. None until the researcher decides.
     final: Optional[GuideCheck] = None
@@ -285,6 +289,8 @@ class Report:
             "checks": [c.to_dict() for c in self.checks],
             "model": self.model,
             "model_note": self.model_note,
+            "effort": self.effort,
+            "usage": self.usage,
             "decisions": [asdict(d) for d in self.decisions],
             "final": self.final.to_dict() if self.final else None,
             "proposals": [asdict(p) for p in self.proposals],

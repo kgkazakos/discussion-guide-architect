@@ -58,7 +58,7 @@ def test_broken_stream_keeps_sections_that_arrived():
 
     ev = list(llm.stream_sections(analyze(brief()), model="m/1", _chunks=broken()))
     assert [e.section.id for e in ev if e.kind == "section"] == ["W", "S1"]
-    assert ev[-1].kind == "failed" and ev[-1].reason == "ConnectionError"
+    assert ev[-1].kind == "failed" and ev[-1].reason == "model call failed (m/1): ConnectionError: dropped"
 
 
 def test_guide_from_stream_verifies_and_marks_incomplete():
@@ -88,7 +88,7 @@ def test_propose_section_keeps_identity_and_returns_rationale(monkeypatch):
     reply = {"section": dict(good_guide()[1], id="ZZ", kind="warmup", questions=["Tell me about the last setup."],
                              score=9), "rationale": "Removed the leading phrase."}
     seen = {}
-    monkeypatch.setattr(llm, "_call_model", lambda p, m: seen.update(p=p) or json.dumps(reply))
+    monkeypatch.setattr(llm, "_call_model", lambda p, m, **k: seen.update(p=p) or json.dumps(reply))
     sec, why = llm.propose_section(r, s1, "make this less leading", gc.section_findings("S1"), model="m/1")
     assert (sec.id, sec.kind, sec.origin) == ("S1", "core", "model")
     assert sec.questions[0].text == "Tell me about the last setup." and why == "Removed the leading phrase."
@@ -99,7 +99,7 @@ def test_propose_section_keeps_identity_and_returns_rationale(monkeypatch):
 def test_propose_guide_returns_changed_existing_sections_only(monkeypatch):
     r, gc = model_gc()
     reply = {"sections": [dict(good_guide()[0], minutes=3), dict(good_guide()[1], id="NEW")], "rationale": "Cut W."}
-    monkeypatch.setattr(llm, "_call_model", lambda p, m: json.dumps(reply))
+    monkeypatch.setattr(llm, "_call_model", lambda p, m, **k: json.dumps(reply))
     secs, why = llm.propose_guide(r, gc, "cut the warm-up to 3 minutes", model="m/1")
     assert [s.id for s in secs] == ["W"] and secs[0].minutes == 3 and why == "Cut W."
 
@@ -109,7 +109,7 @@ def test_propose_guide_returns_changed_existing_sections_only(monkeypatch):
 def test_proposal_failures_raise_model_unavailable(monkeypatch, reply, exc):
     r, gc = model_gc()
 
-    def call(p, m):
+    def call(p, m, **k):
         if exc:
             raise exc
         return reply
@@ -124,7 +124,7 @@ def test_proposal_failures_raise_model_unavailable(monkeypatch, reply, exc):
 def test_proposal_never_mutates_the_current_section(monkeypatch):
     r, gc = model_gc()
     before = gc.to_dict()
-    monkeypatch.setattr(llm, "_call_model", lambda p, m: json.dumps({"section": good_guide()[2], "rationale": ""}))
+    monkeypatch.setattr(llm, "_call_model", lambda p, m, **k: json.dumps({"section": good_guide()[2], "rationale": ""}))
     llm.propose_section(r, gc.guide.sections[1], "x", [], model="m/1")
     assert gc.to_dict() == before
     assert isinstance(gc.guide.sections[1], Section)

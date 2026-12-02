@@ -100,6 +100,7 @@ def report_from_export(doc: dict[str, Any]) -> Report:
         readiness=[Finding(**f) for f in r.get("readiness", [])],
         synthetic_share=r.get("synthetic_share"), checks=checks,
         model=r.get("model"), model_note=r.get("model_note"), proposals=proposals,
+        effort=r.get("effort"), usage=r.get("usage"),
     )
     return decide(report, r.get("decisions", [])) if r.get("decisions") else report
 
@@ -216,6 +217,11 @@ def render_text(report: Report) -> str:
         out.append(f"Goal: {b.goal}")
     out.append(f"Session: {f'{b.session_minutes:g} min' if b.session_minutes else 'not given'} · "
                f"{len(b.assumptions)} assumptions")
+    if report.model:
+        u = report.usage or {}
+        out.append(f"Model: {report.model} · effort {report.effort or 'not sent'}"
+                   + (f" · {u.get('reasoning_tokens', 0)} reasoning tokens, {u.get('output_tokens', 0)} output tokens"
+                      if u else ""))
     if report.model_note:
         out += ["", f"Note: {report.model_note}"]
     out.append("")
