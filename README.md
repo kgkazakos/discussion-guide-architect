@@ -131,9 +131,9 @@ Guide:
 Questions and probes:
 
 - `LEADING` leading phrasing ("don't you think", "how frustrating")
-- `DOUBLE_BARRELLED` two asks joined by "and" or "or", where the second side opens its own question; "tell me about your tools and processes" does not fire
-- `CLOSED_OPENER` a core section opens with a yes or no question (first question only, probes exempt)
-- `HYPOTHETICAL_FUTURE` "would you use", "if we built", "how likely are you to"
+- `DOUBLE_BARRELLED` two asks joined by "and" or "or", where the second side opens its own question; "tell me about your tools and processes" and "could you share your screen and show me the workspace" (a setup step, then one ask) do not fire
+- `CLOSED_OPENER` a core section opens with a yes or no question (first question only, probes exempt); "could you walk me through" and "could you open X and show me" count as open asks
+- `HYPOTHETICAL_FUTURE` "would you use", "if we built", "if you were to", "how likely are you to"; "if you were waiting" (the past) does not fire
 - `HYPOTHESIS_LEAK` the question restates the assumption it targets
 
 Coverage is a matrix of assumptions by sections, as counts. There is no overall score.

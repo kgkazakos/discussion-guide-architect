@@ -295,7 +295,8 @@ _LEADING = re.compile(
 )
 _HYPOTHETICAL = re.compile(
     r"\bwould you (ever )?(use|pay|buy|want|like|switch|try|recommend|sign up|adopt|consider)\b"
-    r"|\bif (we|you|there) (built|build|had|offered|added|made|were|was|could)\b"
+    r"|\bif (we|you|there) (built|build|had|offered|added|made|could)\b"
+    r"|\bif (we|you|there) (were|was) (to|able)\b"  # "if you were waiting" is the past, not a prediction
     r"|\bimagine (if|that|a|an|you)\b|\bwill you\b|\bhow likely (are|is|would) you\b",
     re.IGNORECASE,
 )
@@ -304,6 +305,10 @@ _CLOSED = re.compile(
 # "Can you walk me through..." is a polite open ask, not a yes or no question.
 _POLITE_OPEN = re.compile(
     r"^\s*(can|could|would|will) you (please )?(walk|tell|describe|show|explain|talk)\b", re.IGNORECASE)
+# "Could you share your screen and show me..." is a setup step and then the same open ask.
+_POLITE_SETUP_THEN_ASK = re.compile(
+    r"^\s*(can|could|would|will) you\b.*\b(and|then)\s+(walk|tell|describe|show|explain|talk)\s+(me|us)\b",
+    re.IGNORECASE)
 _INTERROGATIVES = frozenset({"what", "how", "why", "when", "where", "which", "who"})
 _IMPERATIVE_ASKS = frozenset({"tell", "describe", "walk", "show", "explain", "talk"})
 _ASK_WORDS = _INTERROGATIVES | _IMPERATIVE_ASKS
@@ -325,14 +330,16 @@ def _has_ask_or_verb(fragment: str) -> bool:
     return any(w in _ASK_WORDS or w in _VERBS for w in _words(fragment))
 
 
-def _opens_new_ask(right: str, conj: str) -> bool:
+def _opens_new_ask(right: str, conj: str, left: str = "") -> bool:
     """The words after "and"/"or" start a second question of their own.
 
     An interrogative ("and who helped"), an auxiliary and pronoun ("and did you"), a new
     subject and verb ("and they paid"), or, after "and" only, an imperative ask ("and tell
-    me"). Compound verbs ("start and stop"), embedded phrases ("see and edit what"),
-    relative clauses ("and that you think") and "or describe" (an offer of another way to
-    answer) do not count.
+    me") when the left side already asks something. Compound verbs ("start and stop"),
+    embedded phrases ("see and edit what"), relative clauses ("and that you think"),
+    "or describe" (an offer of another way to answer), a setup step before the ask ("share
+    your screen and show me") do not count. "Tell me about your role and what a typical week
+    looks like" still counts: two topics, one answer.
     """
     w = _words(right)
     if not w:
@@ -343,7 +350,7 @@ def _opens_new_ask(right: str, conj: str) -> bool:
         return True
     if w[0] in _SUBJECTS and len(w) > 1 and (w[1] in _VERBS or w[1] in _AUX):
         return True
-    return conj == "and" and w[0] in _IMPERATIVE_ASKS
+    return conj == "and" and w[0] in _IMPERATIVE_ASKS and any(x in _ASK_WORDS for x in _words(left))
 
 
 def is_double_barrelled(text: str) -> bool:
@@ -351,7 +358,7 @@ def is_double_barrelled(text: str) -> bool:
     side opens a new ask rather than continuing the first."""
     for m in _CONJ.finditer(text):
         left, right = text[: m.start()], text[m.end():]
-        if _has_ask_or_verb(left) and _has_ask_or_verb(right) and _opens_new_ask(right, m.group(1).lower()):
+        if _has_ask_or_verb(left) and _has_ask_or_verb(right) and _opens_new_ask(right, m.group(1).lower(), left):
             return True
     return False
 
@@ -373,7 +380,8 @@ def lint_section(section: Section, assumptions: dict[str, Assumption]) -> list[F
     for qi, q in enumerate(section.questions, start=1):
         loc = f"{section.id}.q{qi}"
         _lint_text(q.text, loc, out)
-        if section.kind == "core" and qi == 1 and _CLOSED.search(q.text) and not _POLITE_OPEN.search(q.text):
+        if section.kind == "core" and qi == 1 and _CLOSED.search(q.text) and not _POLITE_OPEN.search(q.text) \
+                and not _POLITE_SETUP_THEN_ASK.search(q.text):
             out.append(Finding("CLOSED_OPENER", "low",
                                f"\"{q.text}\" invites a yes or no to open the section. Open with a "
                                "walk-through or a 'tell me about'.", loc))
@@ -644,7 +652,7 @@ def rule_span(rule_id: str, text: str) -> Optional[tuple[int, int]]:
     elif rule_id == "DOUBLE_BARRELLED":
         m = next((c for c in _CONJ.finditer(text)
                   if _has_ask_or_verb(text[: c.start()]) and _has_ask_or_verb(text[c.end():])
-                  and _opens_new_ask(text[c.end():], c.group(1).lower())), None)
+                  and _opens_new_ask(text[c.end():], c.group(1).lower(), text[: c.start()])), None)
         return (m.start(1), m.end(1)) if m else None
     else:
         return None

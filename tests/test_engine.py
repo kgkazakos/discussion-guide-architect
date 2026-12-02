@@ -401,3 +401,62 @@ def test_rule_span_finds_the_phrase(rule, text, phrase):
 def test_rule_span_none_for_whole_question_rules():
     assert rule_span("HYPOTHESIS_LEAK", "anything") is None
     assert rule_span("LEADING", "Walk me through setup.") is None
+
+
+# Round 2 (2026-12-03) real-model findings: the misfires must stop, the correct ones must stay.
+SETUP_THEN_SHOW = [
+    "Could you share your screen and show me where you left things?",
+    "Could you open the setup checklist and show me how it looks now?",
+    "Could you share your screen and walk me through what is in the workspace right now?",
+    "Could you share your screen and walk me through the workspace as it is right now?",
+    "Could you open the workspace and show me what's in it right now?",
+    "If you're comfortable sharing your screen, could you open the workspace and show me what you see when you first land in it?",
+    "Could you share your screen and show me the workspace as it is right now?",
+]
+
+
+@pytest.mark.parametrize("q", SETUP_THEN_SHOW)
+def test_setup_step_then_show_me_is_one_request(q):
+    assert not is_double_barrelled(q)
+
+
+@pytest.mark.parametrize("q", SETUP_THEN_SHOW[2:5] + SETUP_THEN_SHOW[6:])
+def test_polite_request_that_asks_for_a_walk_through_is_not_a_closed_opener(q):
+    assert "CLOSED_OPENER" not in rules(lint([q]))
+
+
+def test_past_conditional_is_not_a_prediction():
+    assert "HYPOTHETICAL_FUTURE" not in rules(lint(["What did you do while you were waiting, if you were waiting?"]))
+
+
+@pytest.mark.parametrize("q", [
+    "If you were to switch tools, what would you look for?",
+    "If you were able to skip setup, what would you do first?",
+])
+def test_hypothetical_were_to_still_fires(q):
+    assert "HYPOTHETICAL_FUTURE" in rules(lint([q]))
+
+
+@pytest.mark.parametrize("q", [
+    "Tell me about your role and what a typical week looks like for you.",
+    "Tell me a bit about your role and what a normal week looks like for you.",
+])
+def test_role_and_week_warm_up_still_fires(q):
+    # Debatable in round 2 (fired in all 9 Opus guides). Kept as double-barrelled: two topics.
+    assert is_double_barrelled(q)
+
+
+@pytest.mark.parametrize("q", [
+    "Which steps did you leave, and what was going on at that point?",
+    "Which ones did you leave, and what was going on at that point?",
+    "Where were you, and how much time did you have?",
+    "Could you show me the setup list in your workspace and tell me what you did with it when you first saw it?",
+    "Tell me about your role and what did you change last week?",
+    "Could you share your screen, and did anyone help you set it up?",
+])
+def test_two_real_asks_still_fire(q):
+    assert is_double_barrelled(q)
+
+
+def test_could_you_do_something_without_a_walk_through_is_still_closed():
+    assert "CLOSED_OPENER" in rules(lint(["Could you finish setup on your own?"]))
