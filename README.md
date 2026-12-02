@@ -131,7 +131,7 @@ Guide:
 Questions and probes:
 
 - `LEADING` leading phrasing ("don't you think", "how frustrating")
-- `DOUBLE_BARRELLED` two asks joined by "and" or "or", where the second side opens its own question; "tell me about your tools and processes" and "could you share your screen and show me the workspace" (a setup step, then one ask) do not fire
+- `DOUBLE_BARRELLED` two asks joined by "and" or "or", where the second side opens its own question; "tell me about your tools and processes" and "could you share your screen and show me the workspace" (a setup step, then one ask) do not fire. In a warm-up section it is low severity: "tell me about your role and what a typical week looks like" is a common opener and low cost to leave
 - `CLOSED_OPENER` a core section opens with a yes or no question (first question only, probes exempt); "could you walk me through" and "could you open X and show me" count as open asks
 - `HYPOTHETICAL_FUTURE` "would you use", "if we built", "if you were to", "how likely are you to"; "if you were waiting" (the past) does not fire
 - `HYPOTHESIS_LEAK` the question restates the assumption it targets

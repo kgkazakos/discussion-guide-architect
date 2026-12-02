@@ -139,8 +139,8 @@ def test_no_model_means_manual_editing_only(monkeypatch):
 def test_findings_are_inline_with_severity_text_and_no_separate_list(monkeypatch):
     at = start(monkeypatch)
     text = html_text(at)
-    assert "class='flag sev-medium' tabindex='0'" in text
-    assert "<span class='rid'>DOUBLE_BARRELLED · medium</span>" in text
+    assert "class='flag sev-low' tabindex='0'" in text
+    assert "<span class='rid'>DOUBLE_BARRELLED · low</span>" in text
     assert "class='flag'" not in text  # the old findings list rows are gone
 
 

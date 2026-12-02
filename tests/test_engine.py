@@ -460,3 +460,16 @@ def test_two_real_asks_still_fire(q):
 
 def test_could_you_do_something_without_a_walk_through_is_still_closed():
     assert "CLOSED_OPENER" in rules(lint(["Could you finish setup on your own?"]))
+
+
+def test_double_barrelled_in_warm_up_is_low_with_a_note():
+    q = "Tell me about your role and what a typical week looks like for you."
+    f = [x for x in lint([q], kind="warmup") if x.rule_id == "DOUBLE_BARRELLED"]
+    assert len(f) == 1 and f[0].severity == "low"
+    assert "common warm-up opener and low cost to leave" in f[0].message
+
+
+def test_double_barrelled_in_core_stays_medium():
+    q = "Tell me about your role and what a typical week looks like for you."
+    f = [x for x in lint([q]) if x.rule_id == "DOUBLE_BARRELLED"]
+    assert f and f[0].severity == "medium"

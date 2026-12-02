@@ -363,10 +363,14 @@ def is_double_barrelled(text: str) -> bool:
     return False
 
 
-def _lint_text(text: str, loc: str, out: list[Finding]) -> None:
+def _lint_text(text: str, loc: str, out: list[Finding], warmup: bool = False) -> None:
     if _LEADING.search(text):
         out.append(Finding("LEADING", "high", f"Leading phrasing in \"{text}\". Ask neutrally.", loc))
-    if is_double_barrelled(text):
+    if is_double_barrelled(text) and warmup:
+        out.append(Finding("DOUBLE_BARRELLED", "low",
+                           f"\"{text}\" asks two things. It is a common warm-up opener and low cost to "
+                           "leave; split it only if you need each answer on its own.", loc))
+    elif is_double_barrelled(text):
         out.append(Finding("DOUBLE_BARRELLED", "medium",
                            f"\"{text}\" asks two things; split it so each answer is attributable.", loc))
     if _HYPOTHETICAL.search(text):
@@ -379,7 +383,7 @@ def lint_section(section: Section, assumptions: dict[str, Assumption]) -> list[F
     target_tokens = [(t, content_tokens(assumptions[t].statement)) for t in section.targets if t in assumptions]
     for qi, q in enumerate(section.questions, start=1):
         loc = f"{section.id}.q{qi}"
-        _lint_text(q.text, loc, out)
+        _lint_text(q.text, loc, out, warmup=section.kind == "warmup")
         if section.kind == "core" and qi == 1 and _CLOSED.search(q.text) and not _POLITE_OPEN.search(q.text) \
                 and not _POLITE_SETUP_THEN_ASK.search(q.text):
             out.append(Finding("CLOSED_OPENER", "low",
@@ -393,7 +397,7 @@ def lint_section(section: Section, assumptions: dict[str, Assumption]) -> list[F
                                        f"\"{q.text}\" restates {aid}; participants hear the answer you expect.", loc))
                     break
         for pi, p in enumerate(q.probes, start=1):
-            _lint_text(p, f"{loc}.p{pi}", out)
+            _lint_text(p, f"{loc}.p{pi}", out, warmup=section.kind == "warmup")
     return out
 
 
