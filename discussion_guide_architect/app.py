@@ -290,7 +290,7 @@ with settings:
     model = MODEL_PRESETS[preset] or custom.strip() or None
     effort = st.selectbox("Reasoning effort", llm.EFFORTS, index=llm.EFFORTS.index(_default_effort), key="effort",
                           disabled=not use_ai,
-                          help="Sent to reasoning models only. Precedence: this picker, then CPR_LLM_EFFORT, then high.")
+                          help="Sent to reasoning models only. Precedence: this picker, then CPR_LLM_EFFORT, then medium.")
     st.caption(f"Using `{llm.resolve_model(model)}` at effort {effort} (sent to reasoning models only). "
                f"Precedence: picker, then CPR_LLM_MODEL, then {llm.DEFAULT_MODEL}. A saved export never "
                "re-drafts; asking for a revision calls the model.")

@@ -43,7 +43,7 @@ def fake_litellm(monkeypatch, reasoning=True, reply=REPLY, raises=None, usage=No
 
 def test_resolve_effort_precedence(monkeypatch):
     monkeypatch.delenv(llm.EFFORT_ENV, raising=False)
-    assert llm.resolve_effort() == "high" == llm.DEFAULT_EFFORT
+    assert llm.resolve_effort() == "medium" == llm.DEFAULT_EFFORT
     monkeypatch.setenv(llm.EFFORT_ENV, "medium")
     assert llm.resolve_effort() == "medium"
     assert llm.resolve_effort("low") == "low"
@@ -58,9 +58,9 @@ def test_effort_is_sent_to_reasoning_models_and_recorded(monkeypatch):
     monkeypatch.delenv(llm.EFFORT_ENV, raising=False)
     calls = fake_litellm(monkeypatch, reasoning=True)
     r = llm.enrich(analyze(brief()), model="anthropic/claude-opus-5-5")
-    assert calls[0]["reasoning_effort"] == "high"
+    assert calls[0]["reasoning_effort"] == "medium"
     assert calls[0]["max_tokens"] >= 32000
-    assert r.effort == "high"
+    assert r.effort == "medium"
     assert r.usage == {"calls": 1, "input_tokens": 100, "output_tokens": 900, "reasoning_tokens": 600}
 
 
@@ -127,11 +127,11 @@ def test_failure_note_names_the_error_and_report_equals_no_llm(monkeypatch):
 def test_key_like_strings_are_redacted_and_note_is_capped(monkeypatch):
     secret = "sk-ant-api03-" + "x" * 40
     google = "AIza" + "y" * 35
-    fake_litellm(monkeypatch, raises=ValueError(f"bad key {secret} and {google} " + "z" * 600))
+    fake_litellm(monkeypatch, raises=ValueError(f"bad key {secret} and {google} " + "z" * 1600))
     r = llm.enrich(analyze(brief()), model="m")
     assert secret not in r.model_note and google not in r.model_note
     assert "[redacted]" in r.model_note
-    assert len(r.model_note) <= len("model call failed (m): ValueError: ") + 300
+    assert len(r.model_note) <= len("model call failed (m): ValueError: ") + 1000
 
 
 def test_refusal_note_carries_the_refusal_text(monkeypatch):

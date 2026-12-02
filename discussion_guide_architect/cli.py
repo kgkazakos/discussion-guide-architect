@@ -61,7 +61,7 @@ def main() -> None:
 @click.option("--no-llm", is_flag=True, help="Scaffold and verifier only; never calls a model.")
 @click.option("--model", default=None, help="litellm model id (or set CPR_LLM_MODEL).")
 @click.option("--effort", type=click.Choice(EFFORTS), default=None,
-              help="Reasoning effort (or set CPR_LLM_EFFORT; default high). Sent only to reasoning models.")
+              help="Reasoning effort (or set CPR_LLM_EFFORT; default medium). Sent only to reasoning models.")
 @click.option("--format", "fmt", type=click.Choice(["text", "json"]), default="text")
 def run(path: str, no_llm: bool, model: Optional[str], effort: Optional[str], fmt: str) -> None:
     """Design a guide for a brief and verify it. The model guide leads."""
@@ -75,7 +75,7 @@ def run(path: str, no_llm: bool, model: Optional[str], effort: Optional[str], fm
 @click.option("--no-llm", is_flag=True, help="Scaffold and verifier only; never calls a model.")
 @click.option("--model", default=None, help="litellm model id (or set CPR_LLM_MODEL).")
 @click.option("--effort", type=click.Choice(EFFORTS), default=None,
-              help="Reasoning effort (or set CPR_LLM_EFFORT; default high). Sent only to reasoning models.")
+              help="Reasoning effort (or set CPR_LLM_EFFORT; default medium). Sent only to reasoning models.")
 def export(path: str, output: Optional[str], no_llm: bool, model: Optional[str], effort: Optional[str]) -> None:
     """Write the versioned JSON export (the input to `decide`)."""
     _write(json.dumps(to_export(_run(path, no_llm, model, effort)), indent=2), output)

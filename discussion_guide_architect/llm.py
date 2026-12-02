@@ -16,7 +16,7 @@ If a model call fails or its reply is unusable, the report falls back to the --n
 scaffold and verifier, with a visible note that names the error. Model errors are never
 swallowed. This module never reads back into or mutates any value the engine computed.
 
-Reasoning effort is set explicitly (--effort, then CPR_LLM_EFFORT, then "high") and sent
+Reasoning effort is set explicitly (--effort, then CPR_LLM_EFFORT, then "medium") and sent
 through litellm's `reasoning_effort`, which litellm translates for each provider. It is sent
 only to models litellm marks as reasoning-capable. No sampling parameters (temperature, top_p,
 top_k) are ever sent.
@@ -41,7 +41,7 @@ MODEL_ENV = "CPR_LLM_MODEL"
 # Thinking counts against max_tokens on Anthropic: leave room for high-effort reasoning.
 MAX_TOKENS = 32000
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
-DEFAULT_EFFORT = "high"
+DEFAULT_EFFORT = "medium"
 EFFORT_ENV = "CPR_LLM_EFFORT"
 _KEYLIKE = re.compile(r"(sk-[A-Za-z0-9_-]{8,}|AIza[0-9A-Za-z_-]{20,})")
 
@@ -52,7 +52,7 @@ def resolve_model(model: Optional[str] = None) -> str:
 
 
 def resolve_effort(effort: Optional[str] = None) -> str:
-    """Reasoning effort. Precedence: --effort, then CPR_LLM_EFFORT, then the default (high)."""
+    """Reasoning effort. Precedence: --effort, then CPR_LLM_EFFORT, then the default (medium)."""
     if effort:
         if effort not in EFFORTS:
             raise ValueError(f"Unknown reasoning effort {effort!r}; use one of {', '.join(EFFORTS)}.")
@@ -109,7 +109,7 @@ def _add_usage(acc: Optional[dict[str, int]], usage: Any) -> None:
     acc["reasoning_tokens"] += int(_get(_get(usage, "completion_tokens_details"), "reasoning_tokens") or 0)
 
 
-def _clean(text: Any, limit: int = 300) -> str:
+def _clean(text: Any, limit: int = 1000) -> str:
     """One line, key-like strings redacted, at most `limit` characters."""
     return _KEYLIKE.sub("[redacted]", " ".join(str(text).split()))[:limit]
 

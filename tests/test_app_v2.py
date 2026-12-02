@@ -179,7 +179,7 @@ def test_effort_picker_reaches_the_stream(monkeypatch):
     monkeypatch.setattr(llm, "stream_sections", stream)
     monkeypatch.delenv("CPR_LLM_EFFORT", raising=False)
     at = start(monkeypatch, "onboarding-brief.json")
-    assert at.selectbox(key="effort").value == "high"
+    assert at.selectbox(key="effort").value == "medium"
     at.selectbox(key="effort").set_value("low").run()
     assert not at.exception, at.exception
-    assert seen[0] == "high" and seen[-1] == "low"
+    assert seen[0] == "medium" and seen[-1] == "low"

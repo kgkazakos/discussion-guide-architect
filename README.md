@@ -49,13 +49,13 @@ python -m pip install --upgrade pip setuptools wheel
 pip install -e ".[dev,ui]" --no-build-isolation
 ```
 
-The model layer uses `litellm`, a core dependency. The default is `anthropic/claude-opus-5-5` at reasoning effort `high`, because the reasoning is the product. If a model call fails or its reply is unusable, the report falls back to the `--no-llm` scaffold and verifier, and a note names the error (for example `model call failed (openai/gpt-6.2-astra): RateLimitError: ...`). The note is in the report and the export and is also printed to stderr.
+The model layer uses `litellm`, a core dependency. The default is `anthropic/claude-opus-5-5` at reasoning effort `medium`; `--effort high` raises it. If a model call fails or its reply is unusable, the report falls back to the `--no-llm` scaffold and verifier, and a note names the error (for example `model call failed (openai/gpt-6.2-astra): RateLimitError: ...`). The note is in the report and the export and is also printed to stderr.
 
 ### Choosing a model
 
 Model precedence: `--model`, then `CPR_LLM_MODEL`, then the default. Any litellm id works.
 
-Reasoning effort precedence: `--effort`, then `CPR_LLM_EFFORT`, then `high`. The levels are `low`, `medium`, `high`, `xhigh` and `max`. The effort goes through litellm, which translates it for each provider, and it is sent only to models litellm marks as reasoning models; for others, such as a local Ollama model, no effort is sent. A provider that does not accept a level returns an error, which the note shows. No sampling settings (temperature, top_p, top_k) are sent. The export records the effort sent and the token usage the provider reported, reasoning tokens included.
+Reasoning effort precedence: `--effort`, then `CPR_LLM_EFFORT`, then `medium`. The levels are `low`, `medium`, `high`, `xhigh` and `max`. The effort goes through litellm, which translates it for each provider, and it is sent only to models litellm marks as reasoning models; for others, such as a local Ollama model, no effort is sent. A provider that does not accept a level returns an error, which the note shows. No sampling settings (temperature, top_p, top_k) are sent. The export records the effort sent and the token usage the provider reported, reasoning tokens included.
 
 ```bash
 dga run brief.json --model anthropic/claude-opus-5-5           # ANTHROPIC_API_KEY
