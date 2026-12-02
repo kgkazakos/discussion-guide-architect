@@ -255,11 +255,16 @@ _labels = list(MODEL_PRESETS)
 _start = next((i for i, k in enumerate(_labels) if MODEL_PRESETS[k] == llm.resolve_model(None)), len(_labels) - 1)
 _model = MODEL_PRESETS.get(ss.get("preset", _labels[_start])) or (ss.get("custom_model") or "").strip() or None
 try:
+    _default_effort = llm.resolve_effort(None)
+except ValueError:  # a bad CPR_LLM_EFFORT: fall back to the default and say so in Settings
+    _default_effort = llm.DEFAULT_EFFORT
+_effort = ss.get("effort", _default_effort)
+try:
     _doc = json.loads(_raw)
     _is_export = isinstance(_doc, dict) and is_export(_doc)
 except json.JSONDecodeError:
     _doc, _is_export = None, False
-_key = hashlib.sha1(f"{_raw}|{_use_ai}|{_model}".encode()).hexdigest()
+_key = hashlib.sha1(f"{_raw}|{_use_ai}|{_model}|{_effort}".encode()).hexdigest()
 _draft = ss.drafts.get(_key)
 streaming = bool(isinstance(_doc, dict) and _use_ai and not _is_export and (_draft is None))
 
@@ -283,8 +288,12 @@ with settings:
                            key="custom_model", placeholder="provider/model",
                            disabled=not use_ai or MODEL_PRESETS[preset] is not None)
     model = MODEL_PRESETS[preset] or custom.strip() or None
-    st.caption(f"Using `{llm.resolve_model(model)}`. Precedence: picker, then CPR_LLM_MODEL, then "
-               f"{llm.DEFAULT_MODEL}. A saved export never re-drafts; asking for a revision calls the model.")
+    effort = st.selectbox("Reasoning effort", llm.EFFORTS, index=llm.EFFORTS.index(_default_effort), key="effort",
+                          disabled=not use_ai,
+                          help="Sent to reasoning models only. Precedence: this picker, then CPR_LLM_EFFORT, then high.")
+    st.caption(f"Using `{llm.resolve_model(model)}` at effort {effort} (sent to reasoning models only). "
+               f"Precedence: picker, then CPR_LLM_MODEL, then {llm.DEFAULT_MODEL}. A saved export never "
+               "re-drafts; asking for a revision calls the model.")
 
 status_box = st.empty()
 
@@ -316,6 +325,7 @@ def on_stop() -> None:
 def run_stream(key: str) -> None:
     """Draw sections as the model writes them, checking each one as it lands."""
     d = {"sections": [], "dropped": [], "status": "drafting", "note": "", "model": llm.resolve_model(model),
+         "effort": llm.sent_effort(llm.resolve_model(model), effort), "usage": llm.new_usage(),
          "started": time.time()}
     ss.drafts[key] = d
     ss.stream_key = key
@@ -324,7 +334,7 @@ def run_stream(key: str) -> None:
                 "rules as it arrives. Nothing is final until you decide.</div>", unsafe_allow_html=True)
     show_status("Waiting for the first section", live=True)
     area = st.container()
-    for ev in llm.stream_sections(base, model):
+    for ev in llm.stream_sections(base, model, effort=effort, usage=d["usage"]):
         if ev.kind == "progress":
             show_status(f"Drafting {ev.section_id}", live=True)
         elif ev.kind == "section":
@@ -361,12 +371,15 @@ if draft is not None:
     n = len(draft["sections"])
     if draft["status"] == "stopped":
         note = f"stopped after {n} section{'s' if n != 1 else ''}" + (" (interrupted)" if draft["note"] == "interrupted" else "")
-        report = llm.guide_from_stream(base, draft["sections"], draft["model"], draft["dropped"], incomplete=True, note=note)
+        report = llm.guide_from_stream(base, draft["sections"], draft["model"], draft["dropped"], incomplete=True, note=note,
+                                       effort=draft.get("effort"), usage=draft.get("usage"))
     elif draft["status"] == "failed":
         report = llm.guide_from_stream(base, draft["sections"], draft["model"], draft["dropped"],
-                                       incomplete=bool(n), note=draft["note"] if not n else f"stream ended early: {draft['note']}")
+                                       incomplete=bool(n), note=draft["note"] if not n else f"stream ended early: {draft['note']}",
+                                       effort=draft.get("effort"), usage=draft.get("usage"))
     else:
-        report = llm.guide_from_stream(base, draft["sections"], draft["model"], draft["dropped"])
+        report = llm.guide_from_stream(base, draft["sections"], draft["model"], draft["dropped"],
+                                       effort=draft.get("effort"), usage=draft.get("usage"))
 else:
     report = base
 
@@ -486,17 +499,17 @@ if ss.get("ask"):
             cur = next(s for s in shown.sections if s.id == ask["sid"])
             show_status(f"Asking {mid} to revise {cur.id}: {ask['instruction']}", live=True)
             found = check_guide(shown, report.brief).section_findings(cur.id)
-            sec, why = llm.propose_section(report, cur, ask["instruction"], found, model)
+            sec, why = llm.propose_section(report, cur, ask["instruction"], found, model, effort=effort)
             secs = [sec]
         else:
             show_status(f"Asking {mid} to revise the guide: {ask['instruction']}", live=True)
             secs, why = llm.propose_guide(report, check_guide(shown, report.brief), ask["instruction"], model,
-                                          current=shown.sections)
+                                          current=shown.sections, effort=effort)
         p = us.make_proposal(report, gc, ss.store, ask["scope"], secs, why, ask["instruction"], mid,
                              ss.proposals, now=now_iso())
         ss.proposals = ss.proposals + [p]
     except llm.ModelUnavailable as exc:
-        ss.ask_error = (ask["scope"], ask["sid"], f"No proposal: the model was unavailable ({exc}). "
+        ss.ask_error = (ask["scope"], ask["sid"], f"No proposal: {exc}. "
                         "The section is unchanged; you can still edit it by hand.")
     st.rerun()
 
@@ -676,7 +689,8 @@ def render_section(s) -> None:
 def render_review() -> None:
     if report.model_note:
         note = report.model_note[:1].upper() + report.model_note[1:]
-        st.info(f"{note}. Check the model id and its provider key in Settings.")
+        st.info(f"{note}. Showing the --no-llm scaffold and verifier. Check the model id and its provider key "
+                "in Settings.")
     if report.readiness:
         n = len(report.readiness)
         st.warning(f"The brief has {n} readiness finding{'s' if n != 1 else ''}. See Overview at the top of the list.")
