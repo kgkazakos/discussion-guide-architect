@@ -72,7 +72,9 @@ def _reasoning_kwargs(model: str, effort: Optional[str]) -> dict[str, Any]:
     try:
         import litellm  # lazy: --no-llm paths never import it
 
-        ok = bool(litellm.supports_reasoning(model=model))
+        with _silenced():  # litellm prints a provider banner for ids it does not know
+
+            ok = bool(litellm.supports_reasoning(model=model))
     except Exception:
         ok = False
     return {"reasoning_effort": effort} if ok else {}
