@@ -72,7 +72,17 @@ dga run brief.json --timeout 120                               # per-call time l
 
 ### Tested models
 
-On 2026-12-03 this tool was run on its main example with `anthropic/claude-opus-5-5`, `gemini/gemini-4-carbon` and `openai/gpt-6.2-astra`, as part of testing across the Frame A tools. Gemini 4 Carbon stalled for 10 to 17 minutes and returned no result on 5 of its 25 runs across those tools, about one in five. The 5-minute time limit (`--timeout`) now cuts such a call, and the rule-based result stands.
+On 2026-12-03 the ship check ran this tool once per provider with `run examples/onboarding-brief.json` at the default effort (medium):
+
+| Model | Effort | Completed | Reasoning tokens | Output tokens | Cost | Time |
+|---|---|---|---|---|---|---|
+| `anthropic/claude-opus-5-5` | medium | yes | 1180 | 5638 | $0.117 | 59 s |
+| `gemini/gemini-4-carbon` | medium | yes | 3850 | 6044 | $0.124 | 111 s |
+| `openai/gpt-6.2-astra` | medium | yes | 0 | 2163 | $0.093 | 53 s |
+
+GPT-6.2 Astra reported 0 reasoning tokens at medium in this check and still completed.
+
+In wider testing the same day, this tool was run on its main example with `anthropic/claude-opus-5-5`, `gemini/gemini-4-carbon` and `openai/gpt-6.2-astra`, as part of testing across the Frame A tools. Gemini 4 Carbon stalled for 10 to 17 minutes and returned no result on 5 of its 25 runs across those tools, about one in five. The 5-minute time limit (`--timeout`) now cuts such a call, and the rule-based result stands.
 
 ## CLI
 

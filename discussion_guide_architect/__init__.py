@@ -8,7 +8,7 @@ with a deliberation trace per section, which the core then verifies.
 
 from __future__ import annotations
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 from .engine import analyze
 from .models import AI_PARADIGM, AI_PARADIGM_RATIONALE, EXPORT_SCHEMA, Finding, Report
